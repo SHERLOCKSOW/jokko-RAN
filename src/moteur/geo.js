@@ -33,9 +33,13 @@ export function airePolygone(anneau) {
   return Math.abs(s) / 2;
 }
 
-// Construit la grille de calcul. Chaque pixel porte sa zone et sa population,
-// la population d'un arrondissement étant répartie uniformément sur ses pixels.
-export function creerTerritoire(zones, pas = 100) {
+// Vrai si le point est dans l'un des polygones [contour, trou, trou...].
+export const dansSurface = (x, y, polygones) =>
+  polygones.some(([contour, ...trous]) => dansPolygone(x, y, contour) && !trous.some((t) => dansPolygone(x, y, t)));
+
+// Construit la grille de calcul. Chaque pixel porte sa zone et sa population. La population
+// d'une zone est répartie sur ses pixels habités, ou sur tous si `habite` n'est pas fourni.
+export function creerTerritoire(zones, pas = 100, habite = null) {
   let lonMin = Infinity, lonMax = -Infinity, latMin = Infinity, latMax = -Infinity;
   for (const z of zones) for (const p of z.polygones) for (const [lon, lat] of p) {
     lonMin = Math.min(lonMin, lon); lonMax = Math.max(lonMax, lon);
@@ -66,12 +70,19 @@ export function creerTerritoire(zones, pas = 100) {
       if (iz >= 0) { xs.push(x); ys.push(y); zone.push(iz); cellule.push(l * colonnes + c); }
     }
   }
-  const compte = zonesXY.map((_, i) => zone.filter((z) => z === i).length);
-  const pop = Float64Array.from(zone, (z) => zonesXY[z].population / compte[z]);
+  const bati = habite?.map((poly) => poly.map((a) => a.map(([lon, lat]) => projection.versXY(lon, lat))));
+  const poids = xs.map((x, p) => (!bati || dansSurface(x, ys[p], bati) ? 1 : 0));
+  const total = zonesXY.map(() => 0);
+  zone.forEach((z, p) => { total[z] += poids[p]; });
+  // Une zone sans pixel habité garde une répartition uniforme.
+  zonesXY.forEach((_, i) => { if (!total[i]) zone.forEach((z, p) => { if (z === i) { poids[p] = 1; total[i]++; } }); });
+  const pop = Float64Array.from(zone, (z, p) => (zonesXY[z].population * poids[p]) / total[z]);
 
   return {
     projection, pas, colonnes, lignes, x0, y0, zones: zonesXY,
     n: xs.length,
+    relief: null, z: new Float32Array(xs.length), version: 0,
+    surfaceHabiteeKm2: (poids.reduce((a, b) => a + b, 0) * pas * pas) / 1e6,
     x: Float64Array.from(xs), y: Float64Array.from(ys),
     zone: Uint8Array.from(zone), cellule: Uint32Array.from(cellule), pop,
     populationTotale: zonesXY.reduce((s, z) => s + z.population, 0),
@@ -96,4 +107,30 @@ export function reseauHexagonal(t, isd, decalage = [0.5, 0.5]) {
     }
   }
   return pts;
+}
+
+// Lit un GeoJSON de polygones dont chaque entité porte `nom` et `population`.
+export function lireZones(texte) {
+  let g;
+  try { g = JSON.parse(texte); } catch { throw new Error("Ce fichier n'est pas un GeoJSON lisible."); }
+  const entites = g.features ?? (g.type === 'Feature' ? [g] : []);
+  const zones = entites.filter((f) => /Polygon$/.test(f.geometry?.type ?? '')).map((f, i) => {
+    const p = f.properties ?? {};
+    const population = Number(p.population ?? p.POPULATION ?? p.pop);
+    if (!(population > 0)) throw new Error(`La zone ${i + 1} n'a pas de propriété « population ».`);
+    const poly = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    return { nom: String(p.nom ?? p.name ?? p.NOM ?? `Zone ${i + 1}`).slice(0, 60), population, polygones: poly.map((q) => q[0].map(([a, b]) => [a, b])) };
+  });
+  if (!zones.length) throw new Error('Aucun polygone trouvé dans ce fichier.');
+  const pts = zones.flatMap((z) => z.polygones.flat());
+  if (pts.some(([a, b]) => !(Math.abs(a) <= 180 && Math.abs(b) <= 85))) throw new Error('Les coordonnées doivent être en longitude et latitude (WGS 84).');
+  return zones;
+}
+
+// Pas de grille qui garde le nombre de mailles sous une limite raisonnable pour le navigateur.
+export function pasConseille(zones, maximum = 12000) {
+  const [lon0, lat0] = zones[0].polygones[0][0];
+  const proj = creerProjection(lon0, lat0);
+  const aire = zones.reduce((s, z) => s + z.polygones.reduce((a, p) => a + airePolygone(p.map(([a1, b1]) => proj.versXY(a1, b1))), 0), 0);
+  return Math.max(50, Math.ceil(Math.sqrt(aire / maximum) / 10) * 10);
 }
