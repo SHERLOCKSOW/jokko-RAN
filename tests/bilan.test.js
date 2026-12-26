@@ -56,8 +56,8 @@ test('un débit montant impossible sur les RB alloués rend la liaison infaisabl
   assert.equal(rayonCellule(radioParDefaut(), -Infinity), 0);
 });
 
-test("trafic : 100 000 habitants avec les hypothèses par défaut", () => {
-  const { abonnes, mbps } = traficHeureChargee(100000, traficParDefaut());
+test("trafic : 100 000 habitants, 18 000 abonnés à 3 Go par mois", () => {
+  const { abonnes, mbps } = traficHeureChargee(100000, { ...traficParDefaut(), penetration4g: 60, partMarche: 30, goParMois: 3 });
   proche(abonnes, 18000, 1e-6);
   proche(mbps, (18000 * 3 / 30) * 0.07 * 8000 / 3600, 1e-9);
 });

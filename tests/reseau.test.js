@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zones } from '../donnees/dakar.js';
-import { creerTerritoire, dansPolygone } from '../src/moteur/geo.js';
+import { creerDakar } from '../donnees/territoire-dakar.js';
+import { creerTerritoire, dansPolygone, lireZones } from '../src/moteur/geo.js';
 import { creerSite, gainRelatif, indicateurs, predire } from '../src/moteur/couverture.js';
 import { glouton, placerSites, reglerAntennes } from '../src/moteur/placement.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
 import { calibrer, lireReleve } from '../src/moteur/calibration.js';
-import { lireProjet, versCsv, versProjet } from '../src/moteur/export.js';
-import { coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { lireProjet, versCsv, versGrille, versKml, versProjet } from '../src/moteur/export.js';
+import { importerSites } from '../src/moteur/import.js';
+import { altitude, perteLame, perteRelief } from '../src/moteur/relief.js';
+import { ajouterCapacite, densifier, distanceSecurite, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
+import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { seuilPlanification } from '../src/moteur/bilan.js';
 import { affaiblissement } from '../src/moteur/propagation.js';
 import { pireParRe } from '../src/moteur/bilan.js';
 
 const proche = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} attendu ${b} à ${tol} près`);
-const t = creerTerritoire(zones, 200);
+const t = creerDakar(200);
 const radio = radioParDefaut();
 const seuil = seuilPlanification(radio);
 const alea = (graine) => () => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
@@ -139,4 +142,118 @@ test('exports : une ligne par secteur en CSV et relecture du projet', () => {
   const projet = versProjet(place.sites, { radio, trafic: traficParDefaut(), couts: coutsParDefaut() });
   assert.deepEqual(lireProjet(JSON.stringify(projet)).sites, JSON.parse(JSON.stringify(place.sites)));
   assert.throws(() => lireProjet('{"a":1}'), /Jokko/);
+});
+
+// ---------- Relief ----------
+
+const plat = () => ({ x0: -5000, y0: -5000, dx: 100, dy: 100, colonnes: 101, lignes: 101, z: new Float32Array(101 * 101) });
+
+test('relief : interpolation bilinéaire exacte sur un plan incliné', () => {
+  const r = plat();
+  for (let l = 0; l < 101; l++) for (let c = 0; c < 101; c++) r.z[l * 101 + c] = 0.02 * (c * 100) + 0.01 * (l * 100);
+  proche(altitude(r, -5000 + 1234, -5000 + 777), 0.02 * 1234 + 0.01 * 777, 1e-3);
+  assert.equal(altitude(r, 99999, 0), 0);
+});
+
+test('diffraction : 6 dB en incidence rasante, 13,9 dB pour v = 1, rien en vue dégagée (UIT-R P.526)', () => {
+  proche(perteLame(0), 6.03, 0.02);
+  proche(perteLame(1), 13.9, 0.1);
+  assert.equal(perteLame(-1), 0);
+});
+
+test('relief : un terrain plat ne coûte rien, une colline entre les deux points coûte', () => {
+  const r = plat();
+  assert.equal(perteRelief(r, -2000, 0, 30, 2000, 0, 1.5, 4000, 800), 0);
+  for (let l = 0; l < 101; l++) r.z[l * 101 + 50] = 80;
+  const p800 = perteRelief(r, -2000, 0, 30, 2000, 0, 1.5, 4000, 800);
+  const p2600 = perteRelief(r, -2000, 0, 30, 2000, 0, 1.5, 4000, 2600);
+  assert.ok(p800 > 5 && p2600 > p800, `${p800} et ${p2600}`);
+});
+
+test('relief de Dakar : les Mamelles dominent la presqu\'île', () => {
+  const haut = t.z.indexOf(Math.max(...t.z));
+  const [lon, lat] = t.projection.versLonLat(t.x[haut], t.y[haut]);
+  assert.ok(Math.hypot(lon + 17.499, lat - 14.723) < 0.01, `${lon}, ${lat}`);
+});
+
+test('population : aucun habitant sur la piste de l\'aéroport, total inchangé', () => {
+  const [x, y] = t.projection.versXY(-17.49, 14.742);
+  let p = 0;
+  for (let i = 1; i < t.n; i++) if (Math.hypot(t.x[i] - x, t.y[i] - y) < Math.hypot(t.x[p] - x, t.y[p] - y)) p = i;
+  assert.equal(t.pop[p], 0);
+});
+
+// ---------- Réseau existant, capacité, pannes ----------
+
+test('import : notre export CSV se relit à l\'identique', () => {
+  const { sites } = importerSites(versCsv(t, place.sites), t, radio);
+  assert.equal(sites.length, place.sites.length);
+  proche(sites[3].x, place.sites[3].x, 0.2);
+  assert.deepEqual(sites[3].secteurs.map((s) => s.azimut), place.sites[3].secteurs.map((s) => s.azimut));
+  assert.ok(sites.every((s) => s.existant));
+});
+
+test('import OpenCelliD : regroupe par eNB, pondère par les mesures et filtre le réseau', () => {
+  const l = (net, enb, s, lon, lat, n) => `LTE,608,${net},1,${enb * 256 + s},,${lon},${lat},500,${n},1,1,1,0`;
+  const csv = [l(1, 77, 1, -17.45, 14.70, 30), l(1, 77, 2, -17.45, 14.71, 10), l(2, 80, 1, -17.45, 14.72, 5), 'GSM,608,1,1,5,,-17.45,14.7,1,1,1,1,1,0'].join('\n');
+  const { sites, format } = importerSites(csv, t, radio, { reseau: 1 });
+  assert.equal(format, 'OpenCelliD');
+  assert.equal(sites.length, 1);
+  proche(t.projection.versLonLat(sites[0].x, sites[0].y)[1], 14.7025, 1e-6);
+});
+
+test('compléter un réseau : les sites en service restent, la cible est atteinte', () => {
+  const existants = place.sites.slice(0, 10).map((s) => ({ ...s, existant: true }));
+  const p = placerSites(t, radio, seuil, { cible: 0.9, pasCandidats: 600, existants });
+  assert.ok(existants.every((s) => p.sites.includes(s)));
+  assert.equal(new Set(p.sites.map((s) => s.id)).size, p.sites.length);
+  assert.ok(p.depart > 0 && p.valeur / p.total >= 0.9);
+});
+
+test('deux bandes : le trafic se partage sans perte et la saturation baisse', async () => {
+  const sites = structuredClone(place.sites);
+  const demande = t.pop.map((p) => p * 0.0036);
+  const couche2 = couche2ParDefaut();
+  const avant = predireReseau(t, sites, radio, couche2, demande);
+  const { pred, etapes } = await ajouterCapacite(t, sites, radio, couche2, demande);
+  assert.ok(etapes[0].surcharge > 0);
+  assert.ok(pred.charge.filter((c) => c > 1).length < avant.charge.filter((c) => c > 1).length);
+  assert.ok(sites.some((s) => s.couche2));
+  assert.ok(pred.surHaute.some((v) => v === 1) && pred.surHaute.some((v) => v === 0));
+});
+
+test('densification : la saturation disparaît et les sites de départ sont conservés', async () => {
+  const depart = structuredClone(place.sites).map((s) => ({ ...s, couche2: true }));
+  const { sites, etapes } = await densifier(t, depart, radio, couche2ParDefaut(), t.pop.map((p) => p * 0.0036));
+  assert.ok(etapes[0].saturees > 0);
+  assert.equal(etapes.at(-1).saturees, 0);
+  assert.ok(depart.every((s) => sites.includes(s)));
+  assert.ok(sites.every((a, i) => sites.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 250)));
+});
+
+test('pannes : la perte annoncée est celle du recalcul complet', () => {
+  const sites = structuredClone(place.sites);
+  const part = () => indicateurs(t, predireReseau(t, sites, radio, couche2ParDefaut(), t.pop), seuil).population;
+  const { site, perdue } = sitesCritiques(t, sites, radio, seuil).sites[0];
+  const avant = part();
+  site.enPanne = true;
+  proche((avant - part()) * t.populationTotale, perdue, 1);
+});
+
+test('périmètre de sécurité : 5,0 m à 800 MHz pour 61 dBm de PIRE', () => {
+  proche(distanceSecurite([radio]), Math.sqrt(1258.9 / (4 * Math.PI * 4)), 0.01);
+});
+
+test('zones : GeoJSON accepté, erreurs expliquées', () => {
+  const g = (pop) => JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { nom: 'Z', population: pop }, geometry: { type: 'Polygon', coordinates: [[[-17, 14], [-16.98, 14], [-16.98, 14.02], [-17, 14]]] } }] });
+  assert.equal(creerTerritoire(lireZones(g(500)), 100).populationTotale, 500);
+  assert.throws(() => lireZones(g(undefined)), /population/);
+  assert.throws(() => lireZones('{'), /GeoJSON/);
+});
+
+test('exports : grille SIG complète et KML échappé', () => {
+  const grille = versGrille(t, t.z).trim().split('\n');
+  assert.equal(grille.length, 7 + t.lignes);
+  assert.equal(grille.slice(7).join(' ').split(' ').filter((v) => v !== '-9999').length, t.n);
+  assert.match(versKml(t, [{ ...place.sites[0], nom: '<a&b>' }]), /&#60;a&#38;b&#62;/);
 });
