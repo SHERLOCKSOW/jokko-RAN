@@ -1,5 +1,6 @@
 // Prédiction radio : RSRP, meilleur serveur, SINR, et charge couplée des cellules.
 import { affaiblissement } from './propagation.js';
+import { altitude, perteRelief } from './relief.js';
 import { bruitDbm, dB, efficacite, LIEN_DL, lin, PART_UTILE_DL, phi, pireParRe } from './bilan.js';
 
 const DEG = 180 / Math.PI;
@@ -15,28 +16,43 @@ export function gainRelatif(azimutPixel, elevation, secteur) {
 
 export function creerSite(id, x, y, radio, rotation = 0) {
   return {
-    id, x, y, hauteur: radio.hauteurSite,
+    id, x, y, hauteur: radio.hauteurSite, existant: false, enPanne: false, couche2: false,
     secteurs: [0, 120, 240].map((a) => ({
       azimut: (a + rotation) % 360, tilt: radio.tilt, pci: null,
     })),
   };
 }
 
-// Termes qui ne dépendent que de la position du site : ils sont réutilisés
-// quand l'optimiseur fait varier azimut et tilt.
-export function geometrieSite(t, site, radio) {
+// Termes qui ne dépendent que de la position du site. Ils sont gardés en mémoire tant que
+// le site, la bande et le relief ne changent pas : l'optimiseur ne fait varier que l'antenne.
+const memoire = new WeakMap();
+
+export function geometrieSite(t, site, radio, portee = Infinity) {
+  const cle = [site.x, site.y, site.hauteur, radio.modele, radio.frequence, radio.hauteurMobile,
+    radio.correction?.a, radio.correction?.b, t.version, t.n, t.pas, portee].join('|');
+  let parBande = memoire.get(site);
+  if (!parBande) memoire.set(site, parBande = new Map());
+  if (parBande.has(cle)) return parBande.get(cle);
+
   const perte = new Float32Array(t.n);
   const azimut = new Float32Array(t.n);
   const elevation = new Float32Array(t.n);
+  const ha = altitude(t.relief, site.x, site.y) + site.hauteur;
   for (let p = 0; p < t.n; p++) {
     const dx = t.x[p] - site.x;
     const dy = t.y[p] - site.y;
     const d = Math.hypot(dx, dy);
-    perte[p] = affaiblissement(radio, d, site.hauteur);
+    if (d > portee) { perte[p] = 400; continue; }
+    const hb = t.z[p] + radio.hauteurMobile;
+    perte[p] = affaiblissement(radio, d, site.hauteur)
+      + perteRelief(t.relief, site.x, site.y, ha, t.x[p], t.y[p], hb, d, radio.frequence);
     azimut[p] = (Math.atan2(dx, dy) * DEG + 360) % 360;
-    elevation[p] = Math.atan2(site.hauteur - radio.hauteurMobile, Math.max(d, 1)) * DEG;
+    elevation[p] = Math.atan2(ha - hb, Math.max(d, 1)) * DEG;
   }
-  return { perte, azimut, elevation };
+  const geo = { perte, azimut, elevation };
+  if (parBande.size > 2) parBande.clear();
+  parBande.set(cle, geo);
+  return geo;
 }
 
 export function rsrpSecteur(t, geo, secteur, pire, sortie = new Float32Array(t.n)) {

@@ -10,15 +10,17 @@
 // Étape 2 : recherche locale sur azimuts et tilts pour améliorer le SINR.
 import { creerSite, geometrieSite, listerCellules, rsrpSecteur } from './couverture.js';
 import { reseauHexagonal } from './geo.js';
-import { bruitDbm, efficacite, LIEN_DL, lin, pireParRe } from './bilan.js';
+import { bruitDbm, efficacite, LIEN_DL, lin, pireParRe, rayonCellule } from './bilan.js';
 
 // Pour chaque candidat, liste des pixels qu'il couvrirait au seuil donné.
 export function couvertureCandidats(t, points, radio, seuil) {
   const pire = pireParRe(radio);
+  // Au-delà de cette distance, même dans l'axe, le signal est sous le seuil.
+  const portee = rayonCellule(radio, pire - seuil) + 1;
   const tampon = new Float32Array(t.n);
   return points.map(([x, y], i) => {
     const site = creerSite(i, x, y, radio);
-    const geo = geometrieSite(t, site, radio);
+    const geo = geometrieSite(t, site, radio, portee);
     const vu = new Uint8Array(t.n);
     for (const secteur of site.secteurs) {
       rsrpSecteur(t, geo, secteur, pire, tampon);
@@ -32,13 +34,15 @@ export function couvertureCandidats(t, points, radio, seuil) {
 
 // Glouton paresseux : le gain marginal d'un candidat ne peut que décroître, donc un
 // ancien gain est un majorant. On ne réévalue que le candidat en tête de liste.
-export function glouton(couvre, poids, { kMin = 0, kMax = Infinity, cible = 1 } = {}) {
+export function glouton(couvre, poids, { kMin = 0, kMax = Infinity, cible = 1, dejaCouverts = [] } = {}) {
   const total = poids.reduce((s, w) => s + w, 0);
   const couvert = new Uint8Array(poids.length);
+  for (const p of dejaCouverts) couvert[p] = 1;
   const gain = (c) => { let s = 0; for (const p of couvre[c]) if (!couvert[p]) s += poids[p]; return s; };
   const file = couvre.map((_, c) => ({ c, g: gain(c), tour: 0 })).sort((a, b) => b.g - a.g);
   const choisis = [], courbe = [];
-  let valeur = 0, evaluations = couvre.length;
+  const depart = poids.reduce((s, w, p) => s + (couvert[p] ? w : 0), 0);
+  let valeur = depart, evaluations = couvre.length;
 
   const plancher = creerPlancher(cible * total);
   while (choisis.length < kMax && file.length && (valeur < cible * total || choisis.length < kMin)) {
@@ -61,7 +65,7 @@ export function glouton(couvre, poids, { kMin = 0, kMax = Infinity, cible = 1 } 
   }
 
   const atteint = courbe.findIndex((v) => v >= cible) + 1;
-  return { choisis, courbe, valeur, total, sitesCible: atteint || null, minimum: plancher.valeur, evaluations };
+  return { choisis, courbe, depart, valeur, total, sitesCible: atteint || null, minimum: plancher.valeur, evaluations };
 }
 
 // Pour tout ensemble S déjà choisi, K sites couvrent au plus f(S) + la somme des K plus
@@ -80,14 +84,41 @@ function creerPlancher(objectif) {
   return p;
 }
 
-export function placerSites(t, radio, seuil, { cible = 0.95, kMin = 0, kMax = 500, pasCandidats = 350 } = {}) {
-  const points = reseauHexagonal(t, pasCandidats);
+// Pixels couverts par un réseau existant, avec ses azimuts et ses tilts réels.
+export function pixelsCouverts(t, sites, radio, seuil) {
+  const pire = pireParRe(radio);
+  const tampon = new Float32Array(t.n);
+  const vu = new Set();
+  for (const site of sites) {
+    const geo = geometrieSite(t, site, radio);
+    for (const secteur of site.secteurs) {
+      rsrpSecteur(t, geo, secteur, pire, tampon);
+      for (let p = 0; p < t.n; p++) if (tampon[p] >= seuil) vu.add(p);
+    }
+  }
+  return [...vu];
+}
+
+// Poids de chaque pixel dans l'objectif : sa population, plus une part de surface pour ne pas
+// oublier les lieux sans habitants mais fréquentés (aéroport, port, corniche).
+export const poidsObjectif = (t, partSurface) =>
+  t.pop.map((w) => (1 - partSurface) * (w / t.populationTotale) + partSurface / t.n);
+
+// `existants` : sites conservés tels quels, l'algorithme ne fait que compléter.
+// `points` : emplacements imposés comme candidats (pylônes relevés par exemple).
+export function placerSites(t, radio, seuil, {
+  cible = 0.95, kMin = 0, kMax = 500, pasCandidats = 350, existants = [], pointsSupplementaires = [], partSurface = 0,
+} = {}) {
+  const points = [...pointsSupplementaires, ...reseauHexagonal(t, pasCandidats)];
   const couvre = couvertureCandidats(t, points, radio, seuil);
-  const resultat = glouton(couvre, t.pop, { cible, kMin, kMax });
+  const dejaCouverts = existants.length ? pixelsCouverts(t, existants, radio, seuil) : [];
+  const resultat = glouton(couvre, poidsObjectif(t, partSurface), { cible, kMin: Math.max(0, kMin - existants.length), kMax, dejaCouverts });
+  const premier = 1 + Math.max(0, ...existants.map((s) => s.id));
   return {
     ...resultat,
     candidats: points.length,
-    sites: resultat.choisis.map((c, i) => creerSite(i + 1, points[c][0], points[c][1], radio)),
+    existants: existants.length,
+    sites: [...existants, ...resultat.choisis.map((c, i) => creerSite(premier + i, points[c][0], points[c][1], radio))],
   };
 }
 
@@ -105,7 +136,7 @@ export function placementRegulier(t, radio, k) {
 // moins une pénalité sur la population qui passerait sous le seuil de couverture.
 // Seule la cellule modifiée est recalculée, le reste vient de la puissance totale reçue.
 export async function reglerAntennes(t, sites, radio, seuil, {
-  charge = 0.7, passes = 3, penalite = 4, tiltMin = 0, tiltMax = 14, progression = null,
+  charge = 0.7, passes = 3, penalite = 4, tiltMin = 0, tiltMax = 14, progression = null, verrouiller = () => false,
 } = {}) {
   const cellules = listerCellules(sites);
   const pire = pireParRe(radio);
@@ -158,7 +189,8 @@ export async function reglerAntennes(t, sites, radio, seuil, {
     const avant = valeur;
     const pasAz = [30, 15, 10][Math.min(passe, 2)];
     for (let c = 0; c < cellules.length; c++) {
-      const { secteur, s } = cellules[c];
+      const { secteur, s, site } = cellules[c];
+      if (verrouiller(site)) continue;
       let meilleur = null;
       for (const [da, dt] of [[pasAz, 0], [-pasAz, 0], [0, 2], [0, -2]]) {
         const tilt = secteur.tilt + dt;

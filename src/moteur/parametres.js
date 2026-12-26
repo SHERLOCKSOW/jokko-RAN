@@ -28,18 +28,27 @@ export const radioParDefaut = () => ({
   correction: { a: 0, b: 0 },
 });
 
+// Parts de marché mobiles, ARTP, 31 décembre 2025.
+export const OPERATEURS = [['Orange', 57], ['Yas', 23.5], ['Expresso', 14.1]];
+
+// 69 % : part des abonnés 4G chez Sonatel (rapport annuel 2025).
+// 4,3 Go : consommation moyenne par utilisateur, ARTP, premier trimestre 2025.
 export const traficParDefaut = () => ({
-  penetration4g: 60,
-  partMarche: 30,
-  goParMois: 3,
+  penetration4g: 69,
+  partMarche: 23.5,
+  goParMois: 4.3,
   partHeureChargee: 7,
   efficaciteMoyenne: 1.7,
   chargeCible: 70,
 });
 
+// Couche de capacité ajoutée sur certains sites, dans une bande plus haute.
+export const couche2ParDefaut = () => ({ frequence: 1800, largeurBande: 20, puissance: 46, gainAntenne: 17 });
+
 // Ordres de grandeur à remplacer par les devis de l'opérateur.
 export const coutsParDefaut = () => ({
   capexSite: 65,   // millions de FCFA : pylône, énergie, trois secteurs, transmission
   opexAnnuel: 9,   // millions de FCFA par site et par an
+  capexCouche2: 18, // millions de FCFA : radios et antennes d'une bande de plus sur un site équipé
   annees: 5,
 });
