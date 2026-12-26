@@ -18,11 +18,11 @@ body { font: 400 16px/1.45 Barlow, sans-serif; color: var(--encre); background: 
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 
-.entete { background: var(--bleu); color: #fff; display: flex; align-items: stretch; gap: 32px; padding: 0 20px; border-bottom: 5px solid var(--jaune); }
+.entete { background: var(--bleu); color: #fff; display: flex; align-items: stretch; gap: 24px; padding: 0 20px; border-bottom: 5px solid var(--jaune); }
 .marque { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .marque h1 { font: 600 24px/1 var(--etroit); margin: 0; white-space: nowrap; }
 #etapes { display: flex; overflow-x: auto; min-width: 0; }
-#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 12px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 11px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 #etapes button:hover { color: #fff; background: var(--bleu-nuit); }
 #etapes button[aria-selected=true] { background: var(--jaune); color: var(--encre); }
 #etapes button:focus-visible { outline-color: #fff; outline-offset: -4px; }
@@ -53,12 +53,12 @@ details[open] summary { margin-bottom: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 
 .phare { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 4px; }
-.phare strong { font: 600 58px/0.95 var(--etroit); color: var(--bleu); }
+.phare strong { white-space: nowrap; font: 600 58px/0.95 var(--etroit); color: var(--bleu); }
 .phare span { font-size: 17px; line-height: 1.25; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
 th { font-weight: 500; text-align: right; color: var(--encre-2); font-size: 14px; vertical-align: bottom; padding: 4px 0 6px 10px; }
-td { text-align: right; padding: 6px 0 6px 10px; border-top: 1px solid var(--trait); }
-th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td { white-space: nowrap; text-align: right; padding: 6px 0 6px 10px; border-top: 1px solid var(--trait); }
+th:first-child, td:first-child { white-space: normal; text-align: left; padding-left: 0; }
 .case { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .case input { width: 18px; height: 18px; accent-color: var(--bleu); }
 .court { width: 76px; padding: 5px 7px; text-align: right; border: 1px solid #8795a9; border-radius: 3px; }

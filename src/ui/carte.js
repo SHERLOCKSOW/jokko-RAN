@@ -32,6 +32,10 @@ export const COUCHES = {
     nom: 'Probabilité', titre: 'Probabilité de service en intérieur', valeur: (p) => Float32Array.from(p.proba, (v) => 100 * v),
     classes: () => paliers([95, 90, 80, 50, -Infinity], QUALITE, ' %'),
   },
+  montant: {
+    nom: 'Montant', titre: 'Marge du lien montant (dB)', valeur: (p) => p.margeMontant,
+    classes: () => paliers([15, 10, 5, 0, -Infinity], QUALITE),
+  },
   serveur: { nom: 'Cellules', titre: 'Cellule serveuse' },
   relief: { nom: 'Relief', titre: 'Altitude (m)', terrain: true, valeur: (_, t) => t.z, classes: () => paliers([40, 25, 15, 7, -Infinity], [...BRUNS].reverse()) },
   population: {

@@ -62,6 +62,18 @@ export function nuageCalibration(hote, c) {
     <path d="${ligne((o) => o.prevu - c.a - c.b * o.x)}" fill="none" stroke="#17408b" stroke-width="2.5"/></svg>`;
 }
 
+// Bande horizontale : part des usagers servis, puis causes d'échec.
+export function bandeCauses(hote, parts) {
+  const couleurs = { servi: '#17408b', couverture: '#b93820', qualite: '#51607a', capacite: '#f7b801' };
+  let x = 0;
+  const morceaux = Object.entries(couleurs).map(([k, c]) => {
+    const l = parts[k].moyenne * W, r = `<rect x="${x}" y="0" width="${Math.max(0, l - 2)}" height="26" fill="${c}"/>`;
+    x += l; return r;
+  }).join('');
+  hote.innerHTML = `<svg class="graphe" viewBox="0 0 ${W} 30" role="img" aria-label="Répartition des usagers">${morceaux}</svg>
+    <div class="cles">${[['servi', 'servis'], ['couverture', 'couverture'], ['qualite', 'SINR'], ['capacite', 'saturation']].map(([k, l]) => `<span><i style="background:${couleurs[k]};height:10px"></i>${l}</span>`).join('')}</div>`;
+}
+
 export function barresProjection(hote, etapes) {
   const max = Math.max(1, ...etapes.map((e) => e.saturees));
   const l = (W - 20) / etapes.length;

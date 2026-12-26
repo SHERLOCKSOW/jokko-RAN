@@ -12,7 +12,7 @@ export const nomSite = (s) => (s.nom ? texte(s.nom) : `Site ${s.id}`);
 export const reseauVide = () => ({
   sites: [], choisi: null, pred: null, ind: null, placement: null, reglage: null,
   reference: null, pci: null, capacite: null, densification: null, critiques: null,
-  projection: null, liaisons: null, collecte: null,
+  projection: null, liaisons: null, collecte: null, schemas: null, simulation: null,
 });
 
 export const etat = {
@@ -20,6 +20,7 @@ export const etat = {
   etape: 'zone', couche: 'rsrp', opacite: 70,
   radio: radioParDefaut(), trafic: traficParDefaut(), couts: coutsParDefaut(), couche2: couche2ParDefaut(),
   energie: energieParDefaut(), foule: evenementParDefaut(), evenement: null, modeEvenement: false,
+  simu: { tirages: 30, debitUsager: 2 }, porteuse: null,
   cible: 95, kMin: 0, completer: true, surfaceAussi: true, reseau: '',
   ...reseauVide(),
   pylones: [], calibration: null, scenarios: [], messages: {}, annulations: [],

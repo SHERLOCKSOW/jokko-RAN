@@ -1,15 +1,16 @@
 // Contenu de chaque étape. Ces fonctions lisent l'état et rendent du HTML, sans rien modifier.
 import { controleDomaine, MODELES } from '../moteur/propagation.js';
+import { CAUSES } from '../moteur/simulation.js';
 import { consommation } from '../moteur/infra.js';
 import { dimensionner, probaSurface, RB_PAR_BANDE } from '../moteur/bilan.js';
-import { BANDES, OPERATEURS } from '../moteur/parametres.js';
+import { BANDES, earfcn, limitesPorteuse, OPERATEURS, SCHEMAS } from '../moteur/parametres.js';
 import { couts } from '../moteur/export.js';
 import { compterSaturees, distanceSecurite, radioCouche2 } from '../moteur/reseau.js';
 import { etat, nb, nomSite, pc, seuil, texte } from './etat.js';
 
 export const ETAPES = [
   ['zone', 'Zone'], ['hypotheses', 'Hypothèses'], ['dimensionnement', 'Dimensionnement'], ['placement', 'Placement'],
-  ['capacite', 'Capacité'], ['qualite', 'Qualité'], ['pci', 'PCI'], ['infra', 'Énergie et liaisons'], ['mesures', 'Mesures'], ['bilan', 'Bilan'],
+  ['capacite', 'Capacité'], ['frequences', 'Fréquences et PCI'], ['simulation', 'Simulation'], ['qualite', 'Qualité'], ['infra', 'Énergie, liaisons'], ['mesures', 'Mesures'], ['bilan', 'Bilan'],
 ];
 export const ETAPES_SITE = ['placement', 'capacite', 'qualite'];
 
@@ -99,6 +100,9 @@ export const PANNEAUX = {
       ${champ('radio', 'pertesCables', 'Pertes de câbles', 'dB', { min: 0, max: 10 })}
       ${champ('radio', 'hauteurSite', 'Hauteur des nouveaux sites', 'm', { min: 10, max: 100 })}
       ${champ('radio', 'tilt', 'Tilt initial', '°', { min: 0, max: 14 })}
+      <p class="note">Diagramme : ${etat.radio.diagramme ? `<b>${texte(etat.radio.diagramme.nom)}</b>, fichier du constructeur` : 'générique 3GPP, 70° par 10°'}.</p>
+      <div class="actions serre">${bouton('importerAntenne', 'Importer une antenne (MSI)', { second: true })}${etat.radio.diagramme ? bouton('retirerAntenne', 'Générique', { second: true }) : ''}</div>
+      ${message('antenne')}
     </details>
     <details><summary>Objectif de service</summary>
       ${champ('radio', 'rsrpMin', 'RSRP minimal au mobile', 'dBm', { min: -130, max: -80 })}
@@ -247,13 +251,25 @@ export const PANNEAUX = {
     ${ficheSite()}`;
   },
 
-  pci: () => {
-    if (!etat.ind) return `<h2>PCI</h2>${sansReseau}`;
-    const p = etat.pci;
+  frequences: () => {
+    if (!etat.ind) return `<h2>Fréquences et PCI</h2>${sansReseau}`;
+    const p = etat.pci, bande = etat.radio.frequence;
+    const [bas, haut] = limitesPorteuse(bande, etat.radio.largeurBande);
+    const porteuse = etat.porteuse ?? Math.round((bas + haut) * 5) / 10;
+    const rs = etat.schemas;
     return `
-    <h2>Identités de cellule (PCI)</h2>
+    <h2>Fréquences et PCI</h2>
+    <h3>Porteuse</h3>
+    <label class="champ">Centre descendant<input type="number" id="porteuse" data-direct="porteuse" value="${porteuse}" min="${bas}" max="${haut}" step="0.1" required><span>MHz</span></label>
+    <p>EARFCN ${nb(earfcn(bande, porteuse))}. La porteuse occupe ${nb(porteuse - etat.radio.largeurBande / 2, 1)} à ${nb(porteuse + etat.radio.largeurBande / 2, 1)} MHz.</p>
+    <h3>Plan de fréquences</h3>
+    ${choix('radio', 'schema', 'Partage', Object.entries(SCHEMAS))}
+    <p class="note">En LTE, toutes les cellules peuvent utiliser la même porteuse. On peut aussi réserver des morceaux de bande aux bords de cellule pour réduire l'interférence, au prix de la capacité.</p>
+    <div class="actions">${bouton('comparerSchemas', 'Comparer les trois plans', { second: true })}</div>
+    ${rs ? tableau(['Plan', 'SINR > 0', 'Médian', 'Bord', 'Saturées'], rs.map((l) => [{ r1: 'Réutilisation 1', ffr: 'Fractionnaire', r3: 'Réutilisation 3' }[l.schema], pc(l.sinrPositif, 0), nb(l.debitMedian, 1), nb(l.debitBord, 1), l.saturees])) + '<p class="note">Débits en Mbit/s, pour un usager seul sur sa cellule.</p>' : ''}
+    <h3>Identités de cellule (PCI)</h3>
     ${etat.sites.some((s) => s.existant && s.secteurs.every((c) => c.pci !== null)) ? '<p class="alerte">Les PCI des sites en service sont conservés.</p>' : ''}
-    <p>Il y a 504 PCI. Deux voisines ne doivent pas partager le même, ni si possible le même reste modulo 3 ou 30, sinon leurs signaux de synchronisation et de référence se superposent.</p>
+    <p>Il y a 504 PCI. Deux voisines ne doivent pas partager le même, ni si possible le même reste modulo 3 ou 30.</p>
     <div class="actions">${bouton('planPci', p ? 'Refaire le plan' : 'Établir le plan PCI')}</div>
     ${p ? `${tableau(['', 'Séquentiel', 'Optimisé'], [
       ['Collisions', p.avant.collisions, p.apres.collisions],
@@ -261,8 +277,28 @@ export const PANNEAUX = {
       ['Conflits mod 3', pc(p.avant.mod3), pc(p.apres.mod3)],
       ['Conflits mod 30', pc(p.avant.mod30), pc(p.apres.mod30)],
     ])}
-    <p>Les conflits sont donnés en part du recouvrement entre cellules. ${p.groupes} groupes utilisés sur 168. ${p.echecs ? `${p.echecs} sites n'ont pas trouvé de groupe libre.` : ''}</p>
-    ${tableau(['Site', 'Secteur 1', 'Secteur 2', 'Secteur 3'], etat.sites.filter((s) => !s.enPanne).map((s) => [`<button class="lien" data-voir="${s.id}">${nomSite(s)}</button>`, ...[0, 1, 2].map((k) => s.secteurs[k]?.pci ?? '')]))}` : ''}`;
+    <p class="note">Conflits en part du recouvrement entre cellules. ${p.groupes} groupes utilisés sur 168.${p.echecs ? ` ${p.echecs} sites n'ont pas trouvé de groupe libre.` : ''}</p>
+    <h3>Voisines et accès aléatoire</h3>
+    <p>Chaque cellule a ${nb(p.voisines, 1)} voisines en moyenne. Les séquences racines PRACH sont attribuées sans conflit entre voisines${p.prach.echecs ? `, sauf ${p.prach.echecs}` : ''}, avec ${p.prach.racinesMax} racine${p.prach.racinesMax > 1 ? 's' : ''} au plus par cellule.</p>
+    <div class="actions">${bouton('voisines', 'Table des voisines (CSV)', { second: true })}</div>
+    <div class="defile">${tableau(['Cellule', 'PCI', 'Racine', 'N_CS', 'Voisines'], p.graphe.cellules.map((c, i) => [`<button class="lien" data-voir="${c.site.id}">${nomSite(c.site)}, ${c.k + 1}</button>`, c.secteur.pci, p.prach.cellules[i].racine, p.prach.cellules[i].ncs, p.graphe.voisins[i].size]))}</div>` : ''}`;
+  },
+
+  simulation: () => {
+    if (!etat.ind) return `<h2>Simulation</h2>${sansReseau}`;
+    const r = etat.simulation;
+    return `
+    <h2>Simulation d'usagers</h2>
+    <p>L'outil tire des usagers au hasard selon la carte de trafic, chacun avec ses obstacles, et regarde qui est servi. Il recommence plusieurs fois pour mesurer l'incertitude.</p>
+    ${champ('simu', 'debitUsager', 'Débit demandé', 'Mbit/s', { min: 0.1, max: 50 })}
+    ${champ('simu', 'tirages', 'Nombre de tirages', '', { min: 5, max: 300, pas: 1 })}
+    <div class="actions">${bouton('lancerSimulation', 'Lancer la simulation')}</div>
+    ${r ? `${phare(pc(r.parts.servi.moyenne), `des ${nb(r.usagers)} usagers actifs obtiennent ${nb(r.debitUsager, r.debitUsager % 1 ? 1 : 0)} Mbit/s en intérieur`)}
+      <div id="causes"></div>
+      ${tableau(['Résultat', 'Part', 'Incertitude'], Object.entries(CAUSES).map(([k, l]) => [l, pc(r.parts[k].moyenne), `± ${nb(100 * r.parts[k].marge, 1)}`]))}
+      <p>Débit moyen obtenu : ${nb(r.debitMoyen, 2)} Mbit/s. ${r.tirages} tirages, incertitude à 95 %.</p>
+      ${r.parts.capacite.moyenne > 0.02 ? '<p class="alerte">Des usagers bien couverts sont refusés faute de place. Passez par l\'étape Capacité.</p>' : ''}` : ''}
+    <p class="note">La carte donne une moyenne. La simulation ajoute les obstacles propres à chaque usager et le partage des ressources dans la cellule.</p>`;
   },
 
   infra: () => {

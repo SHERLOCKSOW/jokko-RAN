@@ -2,8 +2,11 @@ import { creerDakar } from '../../donnees/territoire-dakar.js';
 import { creerTerritoire, estDansTerritoire, lireZones, pasConseille } from '../moteur/geo.js';
 import { altitude, poserRelief, profilTerrain } from '../moteur/relief.js';
 import { MODELES } from '../moteur/propagation.js';
-import { dimensionner } from '../moteur/bilan.js';
-import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
+import { dimensionner, margeMontant } from '../moteur/bilan.js';
+import { lireMsi } from '../moteur/antenne.js';
+import { planifierPrach, rayonsServis } from '../moteur/prach.js';
+import { simuler } from '../moteur/simulation.js';
+import { SCHEMAS, couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
 import { creerSite, indicateurs, predire } from '../moteur/couverture.js';
 import { placementRegulier, placerSites, reglerAntennes } from '../moteur/placement.js';
 import { ajouterCapacite, compterSaturees, densifier, enService, predireReseau, projeter, sitesCritiques } from '../moteur/reseau.js';
@@ -11,10 +14,10 @@ import { planifierLiaisons, siteCentral, traficParSite } from '../moteur/infra.j
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../moteur/pci.js';
 import { calibrer, lireReleve } from '../moteur/calibration.js';
 import { importerSites } from '../moteur/import.js';
-import { couts, lireProjet, versAtoll, versCsv, versGeoJson, versGrille, versKml, versProjet } from '../moteur/export.js';
+import { couts, lireProjet, versAtoll, versCsv, versGeoJson, versGrille, versKml, versProjet, versVoisines } from '../moteur/export.js';
 import { COUCHES, creerCarte, FONDS, imageReseau, legende, peindre } from './carte.js';
 import { chargerPylones, chargerRelief } from './enligne.js';
-import { barresProjection, coupeTerrain, courbeCouverture, nuageCalibration } from './graphiques.js';
+import { bandeCauses, barresProjection, coupeTerrain, courbeCouverture, nuageCalibration } from './graphiques.js';
 import { ETAPES, ETAPES_SITE, PANNEAUX, tableau } from './panneaux.js';
 import { $, debitMax, demande, emprise, etat, nb, nomSite, pc, reseauVide, seuil, texte } from './etat.js';
 
@@ -43,10 +46,11 @@ async function travailler(annonce, tache) {
 
 function calculer(pred = null) {
   const { t, sites, radio } = etat;
-  Object.assign(etat, { projection: null, liaisons: null });
+  Object.assign(etat, { projection: null, liaisons: null, schemas: null, simulation: null });
   if (!sites.includes(etat.collecte)) etat.collecte = null;
   if (!enService(sites).length) { Object.assign(etat, { pred: null, ind: null, critiques: null }); return; }
   etat.pred = pred ?? predireReseau(t, sites, radio, etat.couche2, demande());
+  etat.pred.margeMontant = margeMontant(etat.pred.rsrp, radio);
   etat.ind = indicateurs(t, etat.pred, seuil());
   etat.critiques = sitesCritiques(t, sites, radio, seuil());
 }
@@ -118,7 +122,25 @@ const planPci = () => travailler('Planification des PCI', async () => {
   const g = grapheVoisinage(etat.t, etat.pred);
   const plan = planifierPci(g, { fixes: g.cellules.map((c) => (c.site.existant ? c.secteur.pci : null)) });
   plan.pci.forEach((v, i) => { etat.pred.cellules[i].secteur.pci = v; });
-  etat.pci = { ...plan, avant: evaluerPci(g, pciSequentiel(g)), apres: evaluerPci(g, plan.pci) };
+  const prach = planifierPrach(g, rayonsServis(etat.t, etat.pred));
+  etat.pci = { ...plan, prach, graphe: g, voisines: g.voisins.reduce((s, v) => s + v.size, 0) / g.n, avant: evaluerPci(g, pciSequentiel(g)), apres: evaluerPci(g, plan.pci) };
+});
+
+// Compare les trois plans de fréquences sur le réseau et le trafic actuels.
+const comparerSchemas = () => travailler('Comparaison des plans de fréquences', async (dire) => {
+  const lignes = [];
+  for (const schema of Object.keys(SCHEMAS)) {
+    await dire(SCHEMAS[schema]);
+    const p = predireReseau(etat.t, etat.sites, { ...etat.radio, schema }, etat.couche2, demande());
+    lignes.push({ schema, ...indicateurs(etat.t, p, seuil()), saturees: compterSaturees(p) });
+  }
+  etat.schemas = lignes;
+});
+
+const lancerSimulation = () => travailler('Tirage des usagers', async (dire) => {
+  etat.simulation = await simuler(etat.t, etat.pred, etat.radio, demande(), {
+    ...etat.simu, graine: Math.floor(Math.random() * 1e9), progression: (x) => dire(`Tirage des usagers, ${Math.round(100 * x)} %`),
+  });
 });
 
 const projeterReseau = () => travailler('Projection du trafic', async (dire) => {
@@ -178,6 +200,7 @@ function afficherPanneau() {
   $('panneau').setAttribute('aria-labelledby', `onglet-${etat.etape}`);
   $('panneau').innerHTML = PANNEAUX[etat.etape]();
   if ($('courbe')) courbeCouverture($('courbe'), etat.placement, etat.cible);
+  if ($('causes')) bandeCauses($('causes'), etat.simulation.parts);
   if ($('projection')) barresProjection($('projection'), etat.projection);
   if ($('nuage')) nuageCalibration($('nuage'), etat.calibration);
   if (actif) $(actif)?.focus({ preventScroll: true });
@@ -315,8 +338,16 @@ async function imprimer() {
 }
 
 const ACTIONS = {
-  placer, regler, renforcer, densifierReseau, projeterReseau, relier, planPci, imprimer,
+  placer, regler, renforcer, densifierReseau, projeterReseau, relier, planPci, comparerSchemas, lancerSimulation, imprimer,
   csv: () => telecharger('jokko-sites.csv', `\uFEFF${versCsv(etat.t, etat.sites)}`, 'text/csv'),
+  voisines: () => telecharger('jokko-voisines.csv', `\uFEFF${versVoisines(etat.pci.graphe)}`, 'text/csv'),
+  importerAntenne: () => choisirFichier('.msi,.txt,.ant,.pln', (contenu) => tenter('antenne', () => {
+    const d = lireMsi(contenu);
+    etat.radio.diagramme = d;
+    if (d.gain !== null) etat.radio.gainAntenne = d.gain;
+    hypothesesModifiees();
+  })),
+  retirerAntenne: () => { etat.radio.diagramme = null; hypothesesModifiees(); },
   kml: () => telecharger('jokko-sites.kml', versKml(etat.t, etat.sites), 'application/vnd.google-earth.kml+xml'),
   geojson: () => telecharger('jokko-sites.geojson', JSON.stringify(versGeoJson(etat.t, etat.sites), null, 1), 'application/geo+json'),
   grille: () => telecharger('jokko-rsrp.asc', versGrille(etat.t, etat.pred.rsrp), 'text/plain'),
@@ -435,7 +466,7 @@ document.addEventListener('change', (e) => {
   if (c.id === 'fond') { carte.fond(c.value); return; }
   if (etat.occupe) return;
   if (c.type === 'number' && !c.checkValidity()) { c.reportValidity(); return; }
-  if (direct) { etat[direct] = c.type === 'checkbox' ? c.checked : c.type === 'number' ? Number(c.value) : c.value; if (direct === 'completer') afficherPanneau(); return; }
+  if (direct) { etat[direct] = c.type === 'checkbox' ? c.checked : c.type === 'number' ? Number(c.value) : c.value; if (['completer', 'porteuse'].includes(direct)) afficherPanneau(); return; }
   if (site || secteur || coche) {
     memoriser();
     if (site) etat.choisi[site] = Number(c.value);
@@ -449,11 +480,14 @@ document.addEventListener('change', (e) => {
     recalculer(); return;
   }
   if (!groupe) return;
-  etat[groupe][cle] = cle === 'modele' ? c.value : Number(c.value);
+  etat[groupe][cle] = cle === 'modele' || cle === 'schema' ? c.value : Number(c.value);
   if (groupe === 'couts') { afficherPanneau(); sauvegarder(); return; }
   if (groupe === 'energie') { etat.projection = null; afficherPanneau(); sauvegarder(); return; }
+  if (groupe === 'simu') return;
   if (groupe === 'foule') { if (etat.evenement) recalculer(); return; }
   if (groupe === 'couche2') { if (etat.sites.some((s) => s.couche2)) recalculer(); return; }
+  if (cle === 'schema') { recalculer(); return; }
+  if (cle === 'frequence') etat.porteuse = null;
   if (cle === 'frequence' && etat.couche2.frequence === etat.radio.frequence) etat.couche2.frequence = etat.radio.frequence === 1800 ? 2600 : 1800;
   if (cle === 'hauteurSite') etat.sites.forEach((s) => { if (!s.existant) s.hauteur = etat.radio.hauteurSite; });
   hypothesesModifiees();
