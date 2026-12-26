@@ -73,7 +73,7 @@ Master 2 Systèmes, Réseaux\\et Télécommunications
 
 \pagenumbering{roman}
 \chapter*{Résumé}\markboth{Résumé}{}
-Ce projet répond au sujet 4 du module : concevoir un outil de planification de l'interface radio pour les réseaux LTE. L'application réalisée s'appelle Jokko RAN. Elle fonctionne dans un navigateur, en application de bureau sous Linux et en ligne de commande. Elle part d'une zone, d'un trafic et de paramètres radio. Elle produit un réseau complet : position des sites, orientation des antennes, bandes par site, plan de PCI, coût et fichiers d'échange. Elle peut aussi partir d'un réseau en service et proposer seulement les sites qui manquent.
+Ce projet répond au sujet 4 du module : concevoir un outil de planification de l'interface radio pour les réseaux LTE. L'application réalisée s'appelle Jokko RAN. Elle va au-delà de l'énoncé pour offrir un logiciel libre aux étudiants qui travaillent sous Linux, où Atoll n'existe pas. Elle fonctionne dans un navigateur, en application de bureau sous Linux et en ligne de commande. Elle part d'une zone, d'un trafic et de paramètres radio. Elle produit un réseau complet : position des sites, orientation des antennes, bandes par site, plan de PCI, coût et fichiers d'échange. Elle peut aussi partir d'un réseau en service et proposer seulement les sites qui manquent.
 
 Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec des données ouvertes : population de l'ANSD, plan, relief et occupation du sol de l'ANAT, fonds OpenStreetMap. Le trafic correspond à un opérateur qui détient 23,5~\% du marché. Quatre résultats ressortent :
 \begin{itemize}
@@ -135,6 +135,24 @@ Code ouvert et gratuit & non & oui\\
 « À construire » signifie que nous n'avons pas trouvé cette fonction prête à l'emploi dans la documentation consultée. Elle peut exister dans une version récente ou par script.
 
 Jokko RAN ne remplace donc pas tout Atoll, développé depuis 1997 pour toutes les technologies. Il couvre l'essentiel de la planification radio LTE et ajoute des questions que se pose un opérateur sénégalais. Ses exports permettent de passer d'un outil à l'autre.
+
+\section{Pourquoi aller au-delà du sujet}\label{sec:motivation}
+Le sujet demande un outil de planification LTE. J'ai voulu aller plus loin, pour une raison personnelle.
+
+En Master 1 à l'École Supérieure Polytechnique, mes camarades faisaient leurs travaux de planification avec Atoll, sous Windows. Je travaillais sous Linux, où Atoll n'existe pas. Je devais passer par des scripts Python et par d'autres logiciels libres. Aucun ne me permettait de réaliser tout ce qui était demandé, et j'ai souvent été en difficulté.
+
+Ce projet demandait justement de développer une application. J'ai saisi l'occasion pour construire l'outil qui m'avait manqué. Il s'adresse à deux publics :
+\begin{itemize}
+\item les étudiants qui travaillent entièrement sous Linux ;
+\item ceux dont la machine n'arrive pas à faire tourner Atoll.
+\end{itemize}
+
+Cette motivation a guidé trois choix :
+\begin{description}[style=nextline]
+\item[Un logiciel libre.] Le code est sous licence MIT. Chacun peut l'utiliser, le lire et le modifier sans payer de licence.
+\item[Une installation simple.] Il suffit de récupérer le dépôt GitHub, ou d'installer le paquet Linux (chapitre~\ref{ch:demo}). L'application s'ouvre aussi dans un navigateur, sans rien installer.
+\item[Un périmètre plus large que l'énoncé.] L'outil vise la plus grande part de ce qu'un étudiant fait avec Atoll en LTE : diagrammes d'antenne, simulation de Monte-Carlo, voisines, PCI, PRACH, calibration. Le tableau~\ref{tab:atoll} dit ce qui est couvert et ce qui ne l'est pas encore.
+\end{description}
 
 \section{Utilisateurs et exigences}
 \begin{table}[H]\centering\small
@@ -963,7 +981,7 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 \chapter*{Conclusion}\addcontentsline{toc}{chapter}{Conclusion}\markboth{Conclusion}{}
 Le sujet demandait un outil de planification de l'interface radio LTE avec une interface conviviale, des algorithmes de propagation, de cellules, de fréquences et de bilan de liaison, et des simulations. Jokko RAN répond à ces trois objectifs, dans un navigateur ou sous Linux, avec des données ouvertes. Trois points le distinguent d'un simple calculateur : un placement automatique dont la qualité est encadrée par la théorie, une boucle qui fait disparaître la saturation en ajoutant une bande puis des sites, et un plan de PCI obtenu par coloration de graphe.
 
-Le prolongement vers la croissance, les événements, l'énergie et la transmission en fait un outil d'avant-projet complet.
+Le prolongement vers la croissance, les événements, l'énergie et la transmission en fait un outil d'avant-projet complet. Un étudiant sous Linux dispose désormais d'un logiciel libre pour faire une grande partie des travaux de planification LTE. C'était la raison d'aller au-delà du sujet.
 
 Le principal enseignement pour Dakar est que la couverture n'est plus la contrainte. À 800~MHz, moins de cent sites couvrent la population. C'est le trafic qui décide du réseau, et la perte de pénétration des bâtiments qui décide de la fiabilité du plan. La mesurer est la priorité.
 

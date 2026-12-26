@@ -7,6 +7,12 @@ Conception et réalisation d'un outil de planification de l'interface radio pour
 
 ![Couverture RSRP de Dakar](docs/couverture.png)
 
+## Pourquoi ce projet
+
+En Master 1, mes camarades faisaient leurs travaux de planification radio avec Atoll, sous Windows. J'étais sous Linux, où Atoll n'existe pas, et les scripts Python et logiciels libres que je trouvais ne suffisaient pas. Jokko RAN est l'outil qui m'avait manqué : libre, utilisable sous Linux ou dans un simple navigateur, pour tout étudiant qui ne peut pas installer Atoll.
+
+Il couvre l'essentiel de la planification LTE. Il ne traite pas encore le GSM, l'UMTS, la 5G ni les modèles à rayons. Les contributions sont bienvenues.
+
 ## Ce que fait l'outil
 
 | Étape | Contenu |
