@@ -3,7 +3,7 @@
 Outil de planification de l'interface radio LTE, appliqué au département de Dakar.
 *Jokko* veut dire « se joindre, communiquer » en wolof.
 
-Projet du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supérieure Polytechnique de Dakar.
+Conception et réalisation d'un outil de planification de l'interface radio pour les réseaux LTE : projet 4 du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supérieure Polytechnique de Dakar.
 
 ![Couverture RSRP de Dakar](docs/couverture.png)
 
@@ -15,8 +15,9 @@ Projet du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supér
 | Dimensionnement | Bilans de liaison montant et descendant, nombre de sites pour la couverture et pour la capacité |
 | Placement | Choix automatique des sites par algorithme glouton, relief compris, puis réglage des azimuts et des tilts |
 | Capacité | Seconde bande sur les sites saturés, puis ajout de sites là où le trafic déborde. Croissance sur six ans et simulation d'événements |
-| Qualité | RSRP, SINR, débit, probabilité de service, sites critiques en cas de panne |
-| PCI | Plan sans collision ni confusion, conflits modulo 3 et modulo 30 réduits, PCI des sites en service conservés |
+| Simulation | Tirages de Monte-Carlo : part d'usagers servis et cause des échecs |
+| Qualité | RSRP, SINR, débit, marge du lien montant, probabilité de service, sites critiques en cas de panne |
+| Fréquences et PCI | Porteuse et EARFCN, trois plans de réutilisation comparés, voisines, séquences PRACH, plan de PCI sans collision ni confusion, conflits modulo 3 et modulo 30 réduits, PCI des sites en service conservés |
 | Énergie et liaisons | Consommation, batteries pour une autonomie donnée, faisceaux hertziens jusqu'au point de collecte |
 | Mesures | Calibration du modèle de propagation sur un relevé fait au téléphone |
 | Bilan | Coût en FCFA, comparaison de scénarios, exports CSV, KML, GeoJSON, Atoll, QGIS et impression |
@@ -24,6 +25,24 @@ Projet du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supér
 La fiche d'un site permet de le déplacer, de simuler sa panne, de lire son périmètre de sécurité et de tracer un profil de terrain.
 
 Fonds de carte : OpenStreetMap, OpenTopoMap, Sentinel-2, ou un plan embarqué qui fonctionne sans connexion.
+
+## Installer sous Linux
+
+Le paquet `.deb` se trouve dans l'onglet Releases du dépôt, une fois une version étiquetée (`git tag v2.0.0 && git push --tags`) :
+
+```bash
+sudo apt install ./jokko-ran-2.0.0-linux-amd64.deb
+jokko-ran
+```
+
+Pour le fabriquer soi-même : `cd bureau && npm install && npm run dist && ./faire-deb.sh`. GitHub Actions produit aussi un AppImage et les versions Windows et macOS, qui n'ont pas encore été testées.
+
+## En ligne de commande
+
+```bash
+node bin/jokko-ran.js --capacite --simulation 50 --sortie dakar
+node bin/jokko-ran.js --aide
+```
 
 ## Lancer l'outil
 
@@ -38,7 +57,7 @@ python3 -m http.server 8080
 Puis ouvrir <http://localhost:8080>. Les tests et les scénarios demandent Node.js 20 ou plus :
 
 ```bash
-npm test             # 51 tests
+npm test             # 58 tests
 npm run scenarios    # rejoue les résultats du rapport (6 minutes)
 ```
 
@@ -56,6 +75,8 @@ Après une première visite, l'application s'ouvre sans connexion.
 donnees/        population, plan et relief de Dakar
 src/moteur/     calculs, sans aucune dépendance à l'interface
 src/ui/         interface et carte
+bin/            ligne de commande
+bureau/         application de bureau
 tests/          tests unitaires
 scripts/        scénarios du rapport
 rapport/        rapport LaTeX, figures et résultats

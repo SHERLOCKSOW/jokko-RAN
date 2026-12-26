@@ -8,6 +8,8 @@ import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, tra
 import { indicateurs, predire } from '../src/moteur/couverture.js';
 import { couvertureCandidats, placementRegulier, placerSites, reglerAntennes } from '../src/moteur/placement.js';
 import { ajouterCapacite, compterSaturees, densifier, predireReseau, projeter, sitesCritiques } from '../src/moteur/reseau.js';
+import { planifierPrach, rayonsServis } from '../src/moteur/prach.js';
+import { simuler } from '../src/moteur/simulation.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
 import { couts } from '../src/moteur/export.js';
 
@@ -107,7 +109,22 @@ const seuil = seuilPlanification(radio);
   R.liaisons = { nombre: l.liens.length, km: l.longueur / 1000, sauts: l.sautsMax, masquees: l.masquees, max: Math.max(...l.liens.map((x) => x.mbps)), longueurMax: Math.max(...l.liens.map((x) => x.longueur)) };
   const court = planifierLiaisons(t, base, siteCentral(base), traficParSite(base, eval2(base).pred, demande), { compromis: 0 });
   R.liaisonsCourtes = { km: court.longueur / 1000, sauts: court.sautsMax };
-  for (const cle of ['croissance', 'croissance2x2', 'horizon3', 'evenement', 'jour', 'mimo', 'energie', 'liaisons', 'liaisonsCourtes']) console.log(cle, JSON.stringify(R[cle]));
+  // 2 ter. Plans de fréquences sur le réseau de 100 sites réglés, à une seule bande, puis simulation.
+  const uneBande = p.sites.map((s) => ({ ...s, couche2: false }));
+  R.schemas = [];
+  for (const [charge, k] of [['heure chargée', 1], ['trafic réduit à 30 %', 0.3]]) for (const schema of ['r1', 'ffr', 'r3']) {
+    const pr = predire(t, uneBande, { ...radio, schema }, { demande: demande.map((v) => v * k) });
+    const i = indicateurs(t, pr, seuil);
+    R.schemas.push({ charge, schema, sinrPositif: i.sinrPositif, median: i.debitMedian, bord: i.debitBord, saturees: compterSaturees(pr), cellules: pr.charge.length });
+  }
+  R.simulation = [];
+  for (const [nom, liste] of [['100 sites, une bande', uneBande], ['100 sites, deux bandes', p.sites], ['158 sites, deux bandes', base]]) {
+    const sim = await simuler(t, eval2(liste).pred, radio, demande, { tirages: 50, debitUsager: 2, graine: 2026 });
+    R.simulation.push({ nom, usagers: sim.usagers, debitMoyen: sim.debitMoyen, ...Object.fromEntries(Object.entries(sim.parts).map(([c, v]) => [c, [v.moyenne, v.marge]])) });
+  }
+  { const pr = eval2(base).pred, g2 = grapheVoisinage(t, pr), pl = planifierPrach(g2, rayonsServis(t, pr));
+    R.prach = { cellules: g2.n, echecs: pl.echecs, racinesMax: pl.racinesMax, voisines: g2.voisins.reduce((s, v) => s + v.size, 0) / g2.n }; }
+  for (const cle of ['schemas', 'simulation', 'prach', 'croissance', 'croissance2x2', 'horizon3', 'evenement', 'jour', 'mimo', 'energie', 'liaisons', 'liaisonsCourtes']) console.log(cle, JSON.stringify(R[cle]));
   R.complet.critiques = sitesCritiques(t, d.sites, radio, seuil).sites.slice(0, 5).map((c) => ({ id: c.site.id, perdue: c.perdue }));
   R.complet.critiquesAvant = sitesCritiques(t, p.sites, radio, seuil).sites.slice(0, 5).map((c) => ({ id: c.site.id, perdue: c.perdue }));
 }
