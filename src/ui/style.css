@@ -1,0 +1,118 @@
+@font-face { font-family: Barlow; font-weight: 400; src: url(../polices/barlow-latin-400-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 500; src: url(../polices/barlow-latin-500-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 600; src: url(../polices/barlow-latin-600-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 500; src: url(../polices/barlow-semi-condensed-latin-500-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 600; src: url(../polices/barlow-semi-condensed-latin-600-normal.woff2) format('woff2'); font-display: swap; }
+
+/* Bleu et jaune des cars rapides de Dakar. */
+:root {
+  color-scheme: light;
+  --bleu: #17408b; --bleu-nuit: #0f2c63; --jaune: #f7b801;
+  --encre: #14233b; --encre-2: #51607a; --lagune: #e6edf3; --trait: #c9d4df; --blanc: #fff;
+  --rouge: #b93820; --etroit: 'Barlow Semi Condensed', Barlow, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font: 400 16px/1.45 Barlow, sans-serif; color: var(--encre); background: var(--lagune); display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+
+.entete { background: var(--bleu); color: #fff; display: flex; align-items: stretch; gap: 32px; padding: 0 20px; border-bottom: 5px solid var(--jaune); }
+.marque { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.marque h1 { font: 600 24px/1 var(--etroit); margin: 0; white-space: nowrap; }
+#etapes { display: flex; overflow-x: auto; }
+#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 16px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+#etapes button:hover { color: #fff; background: var(--bleu-nuit); }
+#etapes button[aria-selected=true] { background: var(--jaune); color: var(--encre); }
+#etapes button:focus-visible { outline-color: #fff; outline-offset: -4px; }
+
+.atelier { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px 1fr; }
+.panneau { background: var(--blanc); overflow-y: auto; padding: 22px 24px 40px; border-right: 1px solid var(--trait); }
+.panneau h2 { font: 600 27px/1.15 var(--etroit); margin: 0 0 6px; }
+.panneau h3 { font: 600 18px/1.2 var(--etroit); margin: 26px 0 8px; }
+.panneau p { margin: 0 0 14px; color: var(--encre-2); }
+.panneau p.note { font-size: 14px; }
+
+.champ { display: grid; grid-template-columns: 1fr 96px 58px; gap: 8px; align-items: center; padding: 4px 0; }
+.champ.large { grid-template-columns: 1fr 200px; }
+.champ input, .champ select { width: 100%; padding: 6px 8px; border: 1px solid #8795a9; border-radius: 3px; background: #fff; font-variant-numeric: tabular-nums; }
+.champ input { text-align: right; }
+.champ input:invalid { border-color: var(--rouge); background: #fdf0ed; }
+.champ span { color: var(--encre-2); font-size: 14px; }
+details { border-top: 1px solid var(--trait); padding: 10px 0; }
+details:last-of-type { border-bottom: 1px solid var(--trait); }
+summary { font: 600 18px/1.3 var(--etroit); cursor: pointer; }
+details[open] summary { margin-bottom: 8px; }
+
+.action { background: var(--bleu); color: #fff; border: 0; border-radius: 3px; padding: 11px 18px; font-weight: 600; cursor: pointer; }
+.action:hover { background: var(--bleu-nuit); }
+.action.second { background: #fff; color: var(--bleu); box-shadow: inset 0 0 0 1.5px var(--bleu); }
+.action.second:hover { background: var(--lagune); }
+.action:disabled { background: #a9b5c5; color: #fff; cursor: not-allowed; box-shadow: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+
+.phare { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 4px; }
+.phare strong { font: 600 58px/0.95 var(--etroit); color: var(--bleu); }
+.phare span { font-size: 17px; line-height: 1.25; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
+th { font-weight: 500; text-align: right; color: var(--encre-2); font-size: 14px; vertical-align: bottom; padding: 4px 0 6px 10px; }
+td { text-align: right; padding: 6px 0 6px 10px; border-top: 1px solid var(--trait); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+.alerte { border-left: 5px solid var(--jaune); background: #fff7dd; padding: 10px 12px; margin: 12px 0; color: var(--encre) !important; }
+.erreur { border-left-color: var(--rouge); background: #fdf0ed; }
+svg.graphe { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; }
+svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
+.cles { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; margin: 4px 0 10px; }
+.cles i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+.infobulle { font-size: 14px; min-height: 42px; margin-bottom: 10px; color: var(--encre); }
+
+.scene { position: relative; min-width: 0; isolation: isolate; }
+#carte { position: absolute; inset: 0; background: #d3e0ea; }
+#carte .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.08); }
+#carte .leaflet-container, .leaflet-container { font: inherit; }
+.leaflet-image-layer { image-rendering: pixelated; }
+.leaflet-control-attribution { font-size: 11px; }
+.couches, .legende, .lecture, .travail { position: absolute; z-index: 1000; background: #fff; border: 1px solid var(--trait); }
+.couches { top: 14px; right: 14px; display: flex; }
+.couches button { border: 0; border-left: 1px solid var(--trait); background: none; padding: 9px 14px; cursor: pointer; font-weight: 500; }
+.couches button:first-child { border-left: 0; }
+.couches button[aria-checked=true] { background: var(--encre); color: #fff; }
+.legende { right: 14px; bottom: 30px; padding: 10px 14px 12px; font-size: 14px; }
+.legende b { font: 600 16px/1.2 var(--etroit); display: block; margin-bottom: 6px; }
+.legende div { display: flex; align-items: center; gap: 8px; line-height: 1.55; }
+.legende i { width: 22px; height: 14px; }
+.lecture { left: 14px; bottom: 30px; padding: 8px 14px; font-variant-numeric: tabular-nums; pointer-events: none; font-size: 15px; }
+.travail { inset: auto; left: 50%; top: 14px; transform: translateX(-50%); padding: 9px 18px; background: var(--jaune); border: 0; font-weight: 500; white-space: nowrap; }
+.poignee { background: var(--jaune); border: 3px solid var(--encre); border-radius: 50%; cursor: move; }
+
+#impression { display: none; }
+@media (max-width: 1180px) and (min-width: 861px) {
+  .atelier { grid-template-columns: 360px 1fr; }
+  .couches button { padding: 9px 10px; }
+}
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  .entete { flex-direction: column; gap: 0; padding: 0 14px; }
+  #etapes { margin: 0 -14px; }
+  .atelier { display: flex; flex-direction: column-reverse; }
+  .scene { height: 62vh; min-height: 400px; }
+  .panneau { border-right: 0; padding: 20px 16px 40px; }
+  .couches { left: 8px; right: 8px; top: 8px; overflow-x: auto; }
+  .couches button { flex: 1; padding: 9px 8px; font-size: 14px; }
+  .legende { left: 8px; right: 8px; bottom: 40px; padding: 6px 10px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .legende b { flex-basis: 100%; margin: 0; }
+  .leaflet-bottom .leaflet-control-scale { display: none; }
+  .lecture { left: 8px; bottom: 112px; max-width: 70%; font-size: 13px; }
+  .travail { top: 56px; }
+  .leaflet-top.leaflet-left { top: 48px; }
+}
+@media print {
+  html, body { height: auto; background: #fff; }
+  .entete, .atelier { display: none; }
+  #impression { display: block; font-size: 11pt; }
+  #impression h1 { font: 600 24pt/1.1 var(--etroit); margin: 0 0 4pt; }
+  #impression h2 { font: 600 15pt/1.2 var(--etroit); margin: 16pt 0 4pt; break-after: avoid; }
+  #impression img { width: 100%; }
+  #impression tr { break-inside: avoid; }
+}
