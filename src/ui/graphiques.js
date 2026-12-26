@@ -20,21 +20,22 @@ function repere({ x, y, xLabel, yLabel }) {
 }
 const chemin = (pts) => 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L');
 
-export function courbeCouverture(hote, courbe, cible) {
+export function courbeCouverture(hote, { courbe, depart, total }, cible) {
+  const origine = depart / total;
   const r = repere({ x: [0, courbe.length], y: [0, 100], xLabel: 'sites' });
   const pts = courbe.map((v, i) => [r.X(i + 1), r.Y(100 * v)]);
-  hote.innerHTML = `<svg class="graphe" viewBox="0 0 ${W} ${H}" role="img" aria-label="Population couverte selon le nombre de sites">
+  hote.innerHTML = `<svg class="graphe" viewBox="0 0 ${W} ${H}" role="img" aria-label="Objectif rempli selon le nombre de sites">
     ${r.svg}
     <line x1="${M.g}" x2="${W - M.d}" y1="${r.Y(cible)}" y2="${r.Y(cible)}" stroke="#51607a" stroke-dasharray="4 4"/>
-    <path d="${chemin([[r.X(0), r.Y(0)], ...pts])}" fill="none" stroke="#17408b" stroke-width="2.5"/>
+    <path d="${chemin([[r.X(0), r.Y(100 * origine)], ...pts])}" fill="none" stroke="#17408b" stroke-width="2.5"/>
     <circle r="5" fill="#f7b801" stroke="#14233b" stroke-width="2" cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}"/>
     <rect x="${M.g}" y="0" width="${W - M.g - M.d}" height="${H - M.b}" fill="transparent"/></svg>
     <div class="infobulle"></div>`;
   const svg = hote.querySelector('svg'), rond = hote.querySelector('circle'), bulle = hote.querySelector('.infobulle');
   const montrer = (i) => {
     rond.setAttribute('cx', pts[i][0]); rond.setAttribute('cy', pts[i][1]);
-    const gain = 100 * (courbe[i] - (courbe[i - 1] ?? 0));
-    bulle.textContent = `${i + 1} sites : ${(100 * courbe[i]).toFixed(1).replace('.', ',')} % de la population (le dernier apporte ${gain.toFixed(2).replace('.', ',')} point)`;
+    const gain = 100 * (courbe[i] - (courbe[i - 1] ?? origine));
+    bulle.textContent = `${i + 1} sites : ${(100 * courbe[i]).toFixed(1).replace('.', ',')} % de l'objectif (le dernier apporte ${gain.toFixed(2).replace('.', ',')} point)`;
   };
   montrer(courbe.length - 1);
   svg.addEventListener('pointermove', (e) => {
@@ -59,4 +60,23 @@ export function nuageCalibration(hote, c) {
     ${points.map((o) => `<circle cx="${r.X(o.d / 1000).toFixed(1)}" cy="${r.Y(o.mesure).toFixed(1)}" r="2" fill="#8795a9" opacity=".6"><title>${o.mesure} dBm à ${Math.round(o.d)} m</title></circle>`).join('')}
     <path d="${ligne((o) => o.prevu)}" fill="none" stroke="#b93820" stroke-width="2"/>
     <path d="${ligne((o) => o.prevu - c.a - c.b * o.x)}" fill="none" stroke="#17408b" stroke-width="2.5"/></svg>`;
+}
+
+// Coupe de terrain entre un site et un point : sol, rayon direct et première zone de Fresnel.
+export function coupeTerrain(hote, p) {
+  const L = Math.max(320, hote.clientWidth), H2 = 150, g = 44, b = 22;
+  const hauts = p.points.flatMap((q) => [q.sol, q.rayon + q.fresnel]);
+  const zMin = Math.min(0, ...p.points.map((q) => q.sol)), zMax = Math.max(...hauts) + 5;
+  const X = (d) => g + (d / p.d) * (L - g - 10), Y = (z) => H2 - b - ((z - zMin) / (zMax - zMin)) * (H2 - b - 8);
+  const ligne = (f) => chemin(p.points.map((q) => [X(q.d), Y(f(q))]));
+  const aller = p.points.map((q) => [X(q.d), Y(q.rayon + q.fresnel)]);
+  const retour = p.points.map((q) => [X(q.d), Y(q.rayon - q.fresnel)]).reverse();
+  const reperes = [0, 0.25, 0.5, 0.75, 1].map((u) => `<text x="${X(u * p.d)}" y="${H2 - 6}" text-anchor="${u === 1 ? 'end' : 'middle'}">${Math.round(u * p.d)} m</text>`).join('');
+  const alts = [zMin, (zMin + zMax) / 2, zMax].map((z) => `<text x="${g - 6}" y="${Y(z) + 4}" text-anchor="end">${Math.round(z)} m</text>`).join('');
+  hote.innerHTML = `<svg class="graphe" width="${L}" height="${H2}" viewBox="0 0 ${L} ${H2}" role="img" aria-label="Coupe du terrain">
+    <path d="${chemin([...aller, ...retour])}Z" fill="#f7b801" opacity=".3"/>
+    <path d="${ligne((q) => q.sol)}L${X(p.d)},${Y(zMin)}L${g},${Y(zMin)}Z" fill="#ad773a"/>
+    <path d="${ligne((q) => q.rayon)}" stroke="#17408b" stroke-width="2" fill="none"/>
+    <line x1="${X(0)}" x2="${X(0)}" y1="${Y(p.points[0].sol)}" y2="${Y(p.points[0].rayon)}" stroke="#14233b" stroke-width="4"/>
+    ${reperes}${alts}</svg>`;
 }

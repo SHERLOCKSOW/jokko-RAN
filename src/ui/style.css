@@ -22,7 +22,7 @@ button, input, select { font: inherit; color: inherit; }
 .marque { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .marque h1 { font: 600 24px/1 var(--etroit); margin: 0; white-space: nowrap; }
 #etapes { display: flex; overflow-x: auto; }
-#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 16px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 13px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 #etapes button:hover { color: #fff; background: var(--bleu-nuit); }
 #etapes button[aria-selected=true] { background: var(--jaune); color: var(--encre); }
 #etapes button:focus-visible { outline-color: #fff; outline-offset: -4px; }
@@ -59,6 +59,16 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 th { font-weight: 500; text-align: right; color: var(--encre-2); font-size: 14px; vertical-align: bottom; padding: 4px 0 6px 10px; }
 td { text-align: right; padding: 6px 0 6px 10px; border-top: 1px solid var(--trait); }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
+.case { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.case input { width: 18px; height: 18px; accent-color: var(--bleu); }
+.court { width: 76px; padding: 5px 7px; text-align: right; border: 1px solid #8795a9; border-radius: 3px; }
+.fiche { border: 2px solid var(--encre); border-top: 6px solid var(--jaune); padding: 0 14px 4px; margin: 18px 0; }
+.fiche h3 { margin-top: 12px; }
+.lien { border: 0; background: none; padding: 0; color: var(--bleu); font-weight: 500; text-decoration: underline; cursor: pointer; text-align: left; }
+.serre { margin: 4px 0; gap: 6px; }
+.petit { padding: 6px 12px; }
+.petit[aria-pressed=true] { background: var(--bleu); color: #fff; }
+.defile { overflow-x: auto; }
 .alerte { border-left: 5px solid var(--jaune); background: #fff7dd; padding: 10px 12px; margin: 12px 0; color: var(--encre) !important; }
 .erreur { border-left-color: var(--rouge); background: #fdf0ed; }
 svg.graphe { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; }
@@ -67,9 +77,10 @@ svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
 .cles i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
 .infobulle { font-size: 14px; min-height: 42px; margin-bottom: 10px; color: var(--encre); }
 
-.scene { position: relative; min-width: 0; isolation: isolate; }
+.scene { position: relative; min-width: 0; overflow: hidden; isolation: isolate; }
 #carte { position: absolute; inset: 0; background: #d3e0ea; }
-#carte .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.08); }
+#carte .tuiles-osm, #carte .tuiles-topo { filter: saturate(.7); }
+.lieu { font: 600 14px/18px var(--etroit); color: var(--encre); text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
 #carte .leaflet-container, .leaflet-container { font: inherit; }
 .leaflet-image-layer { image-rendering: pixelated; }
 .leaflet-control-attribution { font-size: 11px; }
@@ -78,6 +89,16 @@ svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
 .couches button { border: 0; border-left: 1px solid var(--trait); background: none; padding: 9px 14px; cursor: pointer; font-weight: 500; }
 .couches button:first-child { border-left: 0; }
 .couches button[aria-checked=true] { background: var(--encre); color: #fff; }
+.couches button:disabled { color: #97a3b3; cursor: default; }
+.outils { position: absolute; z-index: 1000; left: 60px; top: 14px; display: flex; align-items: stretch; background: #fff; border: 1px solid var(--trait); font-size: 14px; }
+.outils label { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-right: 1px solid var(--trait); }
+.outils select { border: 0; background: none; padding: 8px 0; font-weight: 500; }
+.outils input { width: 84px; accent-color: var(--bleu); }
+.outils button { border: 0; background: none; padding: 9px 12px; font-weight: 500; cursor: pointer; }
+.outils button:disabled { color: #97a3b3; cursor: default; }
+.coupe { position: absolute; z-index: 1001; left: 0; right: 0; bottom: 0; background: #fff; border-top: 4px solid var(--jaune); padding: 8px 14px 4px; }
+.coupe-tete { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 4px; }
+.coupe-tete button { border: 0; background: var(--lagune); padding: 6px 12px; cursor: pointer; font-weight: 500; }
 .legende { right: 14px; bottom: 30px; padding: 10px 14px 12px; font-size: 14px; }
 .legende b { font: 600 16px/1.2 var(--etroit); display: block; margin-bottom: 6px; }
 .legende div { display: flex; align-items: center; gap: 8px; line-height: 1.55; }
@@ -87,6 +108,10 @@ svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
 .poignee { background: var(--jaune); border: 3px solid var(--encre); border-radius: 50%; cursor: move; }
 
 #impression { display: none; }
+@media (max-width: 1500px) and (min-width: 861px) {
+  .outils { top: auto; bottom: 48px; left: 14px; }
+  .lecture { bottom: 100px; }
+}
 @media (max-width: 1180px) and (min-width: 861px) {
   .atelier { grid-template-columns: 360px 1fr; }
   .couches button { padding: 9px 10px; }
@@ -99,12 +124,16 @@ svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
   .scene { height: 62vh; min-height: 400px; }
   .panneau { border-right: 0; padding: 20px 16px 40px; }
   .couches { left: 8px; right: 8px; top: 8px; overflow-x: auto; }
+  .outils { left: 52px; right: 8px; top: 56px; }
+  .outils label + label { display: none; }
+  .outils label:first-child { flex: 1; }
+  .outils label { padding: 0 6px; }
   .couches button { flex: 1; padding: 9px 8px; font-size: 14px; }
   .legende { left: 8px; right: 8px; bottom: 40px; padding: 6px 10px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 12px; }
   .legende b { flex-basis: 100%; margin: 0; }
   .leaflet-bottom .leaflet-control-scale { display: none; }
   .lecture { left: 8px; bottom: 112px; max-width: 70%; font-size: 13px; }
-  .travail { top: 56px; }
+  .travail { top: 104px; }
   .leaflet-top.leaflet-left { top: 48px; }
 }
 @media print {

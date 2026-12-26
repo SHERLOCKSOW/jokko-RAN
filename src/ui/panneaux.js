@@ -1,0 +1,280 @@
+// Contenu de chaque étape. Ces fonctions lisent l'état et rendent du HTML, sans rien modifier.
+import { controleDomaine, MODELES } from '../moteur/propagation.js';
+import { dimensionner, probaSurface, RB_PAR_BANDE } from '../moteur/bilan.js';
+import { BANDES, OPERATEURS } from '../moteur/parametres.js';
+import { couts } from '../moteur/export.js';
+import { compterSaturees, distanceSecurite, radioCouche2 } from '../moteur/reseau.js';
+import { etat, nb, nomSite, pc, seuil, texte } from './etat.js';
+
+export const ETAPES = [
+  ['zone', 'Zone'], ['hypotheses', 'Hypothèses'], ['dimensionnement', 'Dimensionnement'], ['placement', 'Placement'],
+  ['capacite', 'Capacité'], ['qualite', 'Qualité'], ['pci', 'PCI'], ['mesures', 'Mesures'], ['bilan', 'Bilan'],
+];
+export const ETAPES_SITE = ['placement', 'capacite', 'qualite'];
+
+const champ = (groupe, cle, libelle, unite, { min, max, pas = 'any' } = {}) => `
+  <label class="champ">${libelle}<input type="number" id="${groupe}-${cle}" data-groupe="${groupe}" data-cle="${cle}"
+    value="${etat[groupe][cle]}" ${min !== undefined ? `min="${min}"` : ''} ${max !== undefined ? `max="${max}"` : ''} step="${pas}" required>
+    <span>${unite}</span></label>`;
+const choix = (groupe, cle, libelle, options) => `
+  <label class="champ large">${libelle}<select id="${groupe}-${cle}" data-groupe="${groupe}" data-cle="${cle}">
+    ${options.map(([v, l]) => `<option value="${v}" ${String(etat[groupe][cle]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}
+  </select></label>`;
+export const tableau = (entetes, lignes) => `<table><thead><tr>${entetes.map((e) => `<th scope="col">${e}</th>`).join('')}</tr></thead>
+  <tbody>${lignes.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const phare = (valeur, legende) => `<div class="phare"><strong>${valeur}</strong><span>${legende}</span></div>`;
+const bouton = (action, libelle, { second = false, inactif = false } = {}) =>
+  `<button class="action${second ? ' second' : ''}" data-faire="${action}" ${inactif ? 'disabled' : ''}>${libelle}</button>`;
+const message = (cle) => {
+  const m = etat.messages[cle];
+  return m ? `<p class="alerte ${m.erreur ? 'erreur' : ''}">${texte(m.texte)}</p>` : '';
+};
+const sansReseau = `<p class="alerte">Il n'y a pas encore de réseau. Placez les sites dans l'étape Placement, ou cliquez sur la carte pour en poser un.</p>`;
+const largeurs = Object.keys(RB_PAR_BANDE).map(Number).sort((a, b) => a - b).map((b) => [b, `${nb(b, b % 1 ? 1 : 0)} MHz`]);
+
+function ficheSite() {
+  const s = etat.choisi;
+  if (!s) return '';
+  const c = (k, cle, max) => `<input type="number" class="court" id="secteur-${k}-${cle}" data-secteur="${k}" data-cle="${cle}" value="${s.secteurs[k][cle]}" min="0" max="${max}" step="any" required aria-label="${cle} du secteur ${k + 1}">`;
+  const radios = [etat.radio, ...(s.couche2 ? [radioCouche2(etat.radio, etat.couche2)] : [])];
+  return `<section class="fiche"><h3>${nomSite(s)}</h3>
+    ${tableau(['Secteur', 'Azimut (°)', 'Tilt (°)', 'PCI'], s.secteurs.map((x, k) => [k + 1, c(k, 'azimut', 359), c(k, 'tilt', 20), x.pci ?? 'aucun']))}
+    <label class="champ">Hauteur<input type="number" id="site-hauteur" data-site="hauteur" value="${s.hauteur}" min="3" max="200" step="any" required><span>m</span></label>
+    <label class="case"><input type="checkbox" id="site-couche2" data-coche="couche2" ${s.couche2 ? 'checked' : ''}> Couche ${etat.couche2.frequence} MHz</label>
+    <label class="case"><input type="checkbox" id="site-existant" data-coche="existant" ${s.existant ? 'checked' : ''}> Site déjà en service</label>
+    <label class="case"><input type="checkbox" id="site-panne" data-coche="enPanne" ${s.enPanne ? 'checked' : ''}> Simuler une panne</label>
+    <p class="note">Périmètre de sécurité du public devant les antennes : ${nb(distanceSecurite(radios), 1)} m (ICNIRP 2020, pleine puissance).</p>
+    <div class="actions">${bouton('tracerProfil', etat.modeProfil ? 'Cliquez un point sur la carte' : 'Tracer un profil', { second: true })}${bouton('supprimerSite', 'Supprimer', { second: true })}</div></section>`;
+}
+
+export const PANNEAUX = {
+  zone: () => {
+    const { t } = etat;
+    const existants = etat.sites.filter((s) => s.existant).length;
+    return `
+    <h2>${texte(t.nom)}</h2>
+    ${tableau(['Zone', 'Habitants', 'km²'], [...t.zones.map((z) => [texte(z.nom), nb(z.population), nb(z.surfaceKm2, 1)]), ['<b>Total</b>', `<b>${nb(t.populationTotale)}</b>`, `<b>${nb(t.surfaceKm2, 1)}</b>`]])}
+    <p>Surface habitée : ${nb(t.surfaceHabiteeKm2, 1)} km². La grille compte ${nb(t.n)} mailles de ${t.pas} m.</p>
+    <h3>Relief</h3>
+    <p>Source actuelle : ${texte(etat.reliefSource)}. Le point le plus haut de la grille est à ${nb(Math.max(...t.z))} m.</p>
+    <div class="actions">${bouton('reliefEnLigne', 'Charger le relief en ligne (SRTM)', { second: true })}</div>
+    ${message('relief')}
+    <h3>Réseau existant</h3>
+    <p>${existants ? `${existants} sites en service, en violet sur la carte. Le placement peut les garder et ne proposer que les compléments.` : "Importez vos sites pour planifier une extension plutôt qu'un réseau neuf."}</p>
+    <p class="note">Table CSV avec site, latitude, longitude, et si possible hauteur, azimut, tilt et PCI (une ligne par secteur). Les extraits OpenCelliD du Sénégal (MCC 608) sont reconnus aussi.</p>
+    <label class="champ large">Opérateur à garder dans OpenCelliD<select id="filtre-reseau" data-direct="reseau">
+      ${[['', 'tous'], [1, 'Orange (608-01)'], [2, 'Yas (608-02)'], [3, 'Expresso (608-03)']].map(([v, l]) => `<option value="${v}" ${String(etat.reseau ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="actions">${bouton('importerSites', 'Importer des sites')}${bouton('chercherPylones', 'Pylônes OpenStreetMap', { second: true })}</div>
+    ${message('sites')}
+    <h3>Autre zone d'étude</h3>
+    <p class="note">GeoJSON de polygones en WGS 84, avec les propriétés nom et population pour chaque zone.</p>
+    <div class="actions">${bouton('importerZone', 'Changer de zone', { second: true })}${etat.zonesPerso ? bouton('revenirDakar', 'Revenir à Dakar', { second: true }) : ''}</div>
+    ${message('zone')}
+    <h3>Projet</h3>
+    <div class="actions">${bouton('enregistrer', 'Enregistrer', { second: true })}${bouton('ouvrirProjet', 'Ouvrir', { second: true })}${bouton('nouveau', 'Repartir de zéro', { second: true })}</div>
+    ${message('projet')}`;
+  },
+
+  hypotheses: () => `
+    <h2>Hypothèses</h2>
+    <details open><summary>Bande et propagation</summary>
+      ${choix('radio', 'frequence', 'Bande', BANDES.map((b) => [b.frequence, b.nom]))}
+      ${choix('radio', 'largeurBande', 'Largeur', largeurs)}
+      ${choix('radio', 'modele', 'Modèle', Object.entries(MODELES).map(([k, m]) => [k, m.nom]))}
+      ${champ('radio', 'sigma', 'Écart type du masque', 'dB', { min: 1, max: 15 })}
+    </details>
+    <details open><summary>Station de base</summary>
+      ${champ('radio', 'puissance', 'Puissance par secteur', 'dBm', { min: 20, max: 52 })}
+      ${champ('radio', 'gainAntenne', "Gain d'antenne", 'dBi', { min: 0, max: 24 })}
+      ${champ('radio', 'pertesCables', 'Pertes de câbles', 'dB', { min: 0, max: 10 })}
+      ${champ('radio', 'hauteurSite', 'Hauteur des nouveaux sites', 'm', { min: 10, max: 100 })}
+      ${champ('radio', 'tilt', 'Tilt initial', '°', { min: 0, max: 14 })}
+    </details>
+    <details><summary>Objectif de service</summary>
+      ${champ('radio', 'rsrpMin', 'RSRP minimal au mobile', 'dBm', { min: -130, max: -80 })}
+      ${champ('radio', 'penetration', 'Pénétration des bâtiments', 'dB', { min: 0, max: 40 })}
+      ${champ('radio', 'probaBord', 'Probabilité en bord', '0 à 1', { min: 0.5, max: 0.99 })}
+      ${champ('radio', 'debitMontant', 'Débit montant en bord', 'kbit/s', { min: 16, max: 5000 })}
+      ${champ('radio', 'rbMontant', 'RB montants alloués', 'RB', { min: 1, max: 100, pas: 1 })}
+    </details>
+    <details open><summary>Trafic</summary>
+      <div class="actions serre">${OPERATEURS.map(([n, p]) => `<button class="action second petit" data-part="${p}" aria-pressed="${etat.trafic.partMarche === p}">${n}</button>`).join('')}</div>
+      ${champ('trafic', 'partMarche', 'Part de marché', '%', { min: 1, max: 100 })}
+      ${champ('trafic', 'penetration4g', 'Clients équipés 4G', '%', { min: 1, max: 100 })}
+      ${champ('trafic', 'goParMois', 'Volume par abonné', 'Go/mois', { min: 0.1, max: 200 })}
+      ${champ('trafic', 'partHeureChargee', "Part de l'heure chargée", '%', { min: 1, max: 30 })}
+      ${champ('trafic', 'efficaciteMoyenne', 'Efficacité moyenne', 'bit/s/Hz', { min: 0.2, max: 4.4 })}
+      ${champ('trafic', 'chargeCible', 'Charge cible', '%', { min: 10, max: 100 })}
+      <p class="note">Parts de marché : ARTP, fin 2025. Volume moyen de 4,3 Go : ARTP, début 2025. Ce sont des moyennes nationales.</p>
+    </details>
+    <div class="actions"><button class="action" data-aller="dimensionnement">Dimensionner le réseau</button></div>`,
+
+  dimensionnement: () => {
+    const d = dimensionner(etat.t, etat.radio, etat.trafic);
+    if (!d.rayon) return `<h2>Dimensionnement</h2><p class="alerte erreur">Le bilan de liaison ne se ferme pas avec ces hypothèses. Baissez le débit montant ou augmentez le nombre de RB alloués.</p>`;
+    return `
+    <h2>Dimensionnement</h2>
+    ${phare(d.sites, `sites, surtout pour la ${d.sitesCapacite > d.sitesCouverture ? 'capacité' : 'couverture'}`)}
+    ${tableau(['Zone', 'Couverture', 'Capacité', 'Sites'], d.zones.map((z) => [texte(z.nom), z.couverture, z.capacite, `<b>${z.sites}</b>`]))}
+    ${controleDomaine(etat.radio, d.rayon).map((a) => `<p class="alerte">${a}</p>`).join('')}
+    <h3>Bilan de liaison</h3>
+    ${tableau(['', 'Descendant', 'Montant'], [
+      ['PIRE', `${nb(d.dl.pire, 1)} dBm/RE`, `${nb(etat.radio.puissanceMobile, 1)} dBm`],
+      ['Sensibilité', `${nb(etat.radio.rsrpMin, 1)} dBm`, `${nb(d.ul.sensibilite, 1)} dBm`],
+      ['Marge de masque', `${nb(d.dl.marge, 1)} dB`, `${nb(d.ul.marge, 1)} dB`],
+      ['Pénétration', `${nb(etat.radio.penetration, 1)} dB`, `${nb(etat.radio.penetration, 1)} dB`],
+      ['Perte admissible', `<b>${nb(d.dl.mapl, 1)} dB</b>`, `<b>${nb(d.ul.mapl, 1)} dB</b>`],
+    ])}
+    <p>Le lien ${d.limitant} limite la portée à ${nb(d.rayon)} m, soit ${nb(d.surfaceSite, 2)} km² par site à trois secteurs. Une probabilité de ${pc(etat.radio.probaBord, 0)} en bord donne environ ${pc(probaSurface(etat.radio.probaBord, etat.radio.sigma, 3.9), 0)} sur la surface.</p>
+    <p>À l'heure chargée, ${nb(d.zones.reduce((s, z) => s + z.abonnes, 0))} abonnés demandent ${nb(d.zones.reduce((s, z) => s + z.mbps, 0) / 1000, 2)} Gbit/s. Un site en écoule ${nb(d.capaciteSite, 1)} Mbit/s.</p>
+    <p class="note">Ce calcul ne tient pas compte du relief. L'étape Placement le fait.</p>
+    <div class="actions"><button class="action" data-aller="placement">Placer les sites</button></div>`;
+  },
+
+  placement: () => {
+    const p = etat.placement;
+    const existants = etat.sites.filter((s) => s.existant).length;
+    let suite = '';
+    if (etat.sites.length && etat.ind) {
+      suite = phare(etat.sites.length, `sites couvrent ${pc(etat.ind.population)} de la population et ${pc(etat.ind.surface)} de la surface`);
+      if (p && p.existants) suite += `<p>Les ${p.existants} sites en service remplissaient ${pc(p.depart / p.total)} de l'objectif. L'outil propose ${p.choisis.length} sites de plus.</p>`;
+      if (p?.courbe.length) suite += `
+        <h3>Objectif rempli par site ajouté</h3><div id="courbe"></div>
+        <p>${p.sitesCible ? `Aucun placement parmi les ${p.candidats} emplacements candidats n'atteint la cible avec moins de ${p.minimum} sites${p.existants ? ' de plus' : ''}.` : p.valeur / p.total >= etat.cible / 100 ? '' : "La cible n'est pas atteinte avec ces candidats."}
+        ${etat.reference ? `Avec ${etat.reference.sites} sites, un motif hexagonal régulier couvre ${pc(etat.reference.population)} de la population et ${pc(etat.reference.surface)} de la surface.` : ''}</p>`;
+      suite += `<h3>Azimuts et tilts</h3>
+        <p>La recherche locale tourne chaque antenne pour réduire l'interférence sans perdre de couverture.${existants ? ' Les sites en service ne sont pas touchés.' : ''}</p>
+        ${bouton('regler', 'Régler les antennes')}`;
+      if (etat.reglage) {
+        const { avant, apres } = etat.reglage;
+        suite += tableau(['', 'Avant', 'Après'], [
+          ['Population couverte', pc(avant.population), pc(apres.population)],
+          ['Efficacité (bit/s/Hz)', nb(avant.efficacite, 2), nb(apres.efficacite, 2)],
+          ['Débit médian (Mbit/s)', nb(avant.debitMedian, 1), nb(apres.debitMedian, 1)],
+          ['Débit en bord (Mbit/s)', nb(avant.debitBord, 1), nb(apres.debitBord, 1)],
+        ]);
+      }
+    }
+    return `
+    <h2>Placement</h2>
+    <p>L'algorithme choisit les sites un par un. À chaque étape, il retient celui qui apporte le plus de couverture nouvelle, relief compris.</p>
+    <label class="champ">Objectif à couvrir<input type="number" id="cible" data-direct="cible" value="${etat.cible}" min="10" max="99.5" step="any" required><span>%</span></label>
+    <label class="champ">Nombre minimal de sites<input type="number" id="kMin" data-direct="kMin" value="${etat.kMin}" min="0" max="450" step="1" required><span>sites</span></label>
+    <label class="case"><input type="checkbox" id="surfaceAussi" data-direct="surfaceAussi" ${etat.surfaceAussi ? 'checked' : ''}> Compter aussi les lieux sans habitants (aéroport, port)</label>
+    ${existants ? `<label class="case"><input type="checkbox" id="completer" data-direct="completer" ${etat.completer ? 'checked' : ''}> Garder les ${existants} sites en service</label>` : ''}
+    ${etat.pylones.length ? `<p class="note">Les ${etat.pylones.length} pylônes relevés sont ajoutés aux emplacements candidats.</p>` : ''}
+    <div class="actions">${bouton('placer', existants && etat.completer ? 'Compléter le réseau' : 'Placer les sites')}</div>
+    ${ficheSite()}${suite}
+    <p class="note">Cliquez sur la carte pour ajouter un site, ou sur un site pour le déplacer et le modifier.</p>`;
+  },
+
+  capacite: () => {
+    if (!etat.ind) return `<h2>Capacité</h2>${sansReseau}`;
+    const equipes = etat.sites.filter((s) => s.couche2).length;
+    const h = etat.pred.haute;
+    const surHaute = h ? etat.t.pop.reduce((s, w, p) => s + (etat.pred.surHaute[p] ? w : 0), 0) / etat.t.populationTotale : 0;
+    const saturees = compterSaturees(etat.pred);
+    return `
+    <h2>Capacité</h2>
+    <p>Une bande basse porte loin mais sature vite. L'outil ajoute une bande haute sur les sites qui débordent, en commençant par les plus chargés, et recalcule les charges à chaque étape.</p>
+    ${choix('couche2', 'frequence', 'Bande ajoutée', BANDES.filter((b) => b.frequence !== etat.radio.frequence).map((b) => [b.frequence, b.nom]))}
+    ${choix('couche2', 'largeurBande', 'Largeur', largeurs)}
+    ${champ('couche2', 'puissance', 'Puissance par secteur', 'dBm', { min: 20, max: 52 })}
+    <div class="actions">${bouton('renforcer', 'Ajouter la bande où il faut')}${equipes ? bouton('retirerCouche', 'Tout retirer', { second: true }) : ''}</div>
+    ${phare(saturees, `cellules saturées${equipes ? `, avec ${equipes} sites équipés en ${etat.couche2.frequence} MHz` : ' avec une seule bande'}`)}
+    ${tableau(['', `${etat.radio.frequence} MHz`, ...(h ? [`${etat.couche2.frequence} MHz`] : [])], [
+      ['Population servie', pc(1 - surHaute, 0), ...(h ? [pc(surHaute, 0)] : [])],
+      ['Charge moyenne', pc(etat.ind.chargeMoyenne, 0), ...(h ? [pc(h.charge.reduce((a, b) => a + b, 0) / h.charge.length, 0)] : [])],
+      ['Cellules saturées', `${etat.ind.surcharge} sur ${etat.pred.charge.length}`, ...(h ? [`${h.charge.filter((c) => c > 1).length} sur ${h.charge.length}`] : [])],
+    ])}
+    ${saturees && equipes ? `<h3>Densifier</h3>
+      <p>${etat.capacite ? 'Tous les sites saturés ont la seconde bande, et cela ne suffit pas. ' : ''}L'outil peut ajouter des sites là où le trafic refusé se concentre, jusqu'à faire disparaître la saturation.</p>
+      <div class="actions">${bouton('densifierReseau', 'Ajouter des sites')}</div>` : ''}
+    ${etat.densification ? `<p>${etat.densification.apres - etat.densification.avant} sites ajoutés, ${etat.densification.apres} au total. ${etat.densification.saturees ? `Il reste ${etat.densification.saturees} cellules saturées.` : ''}</p>` : ''}
+    ${!saturees ? '<p>Le réseau écoule tout le trafic supposé à l\'heure chargée.</p>' : ''}
+    <p class="note">Un usager passe sur la bande haute quand le signal y suffit en intérieur. Les sites équipés portent un point jaune.</p>
+    ${ficheSite()}`;
+  },
+
+  qualite: () => {
+    if (!etat.ind) return `<h2>Qualité</h2>${sansReseau}`;
+    const i = etat.ind;
+    const pires = etat.pred.charge.map((c, k) => [c, etat.pred.cellules[k]]).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    const c = etat.critiques;
+    return `
+    <h2>Qualité</h2>
+    ${phare(nb(i.debitMedian, 1), 'Mbit/s de débit médian pour un usager seul sur sa cellule')}
+    ${tableau(['Indicateur', 'Valeur'], [
+      ['Population au-dessus du seuil', pc(i.population)],
+      ['Population servie en intérieur, masque compris', pc(i.populationProbable)],
+      ['Population avec un SINR positif', pc(i.sinrPositif)],
+      ['Débit des 5 % les moins bien servis', `${nb(i.debitBord, 1)} Mbit/s`],
+      ['Efficacité spectrale (bit/s/Hz)', nb(i.efficacite, 2)],
+    ])}
+    <h3>Résistance aux pannes</h3>
+    <p>${pc(c.secours, 0)} de la population garde un signal suffisant si son site principal s'arrête. Voici les sites dont la panne coûterait le plus :</p>
+    ${tableau(['Site', 'Habitants sans signal suffisant'], c.sites.slice(0, 6).map(({ site, perdue }) => [`<button class="lien" data-voir="${site.id}">${nomSite(site)}</button>`, nb(perdue)]))}
+    <h3>Cellules les plus chargées</h3>
+    ${tableau(['Cellule', 'Charge'], pires.map(([v, cell]) => [`<button class="lien" data-voir="${cell.site.id}">${nomSite(cell.site)}, secteur ${cell.k + 1}</button>`, pc(v, 0)]))}
+    <p class="note">La charge de chaque cellule dépend de l'interférence de ses voisines, qui dépend de leur charge. Le calcul a convergé en ${etat.pred.iterations} itérations.</p>
+    ${ficheSite()}`;
+  },
+
+  pci: () => {
+    if (!etat.ind) return `<h2>PCI</h2>${sansReseau}`;
+    const p = etat.pci;
+    return `
+    <h2>Identités de cellule (PCI)</h2>
+    <p>Il y a 504 PCI. Deux voisines ne doivent pas partager le même, ni si possible le même reste modulo 3 ou 30, sinon leurs signaux de synchronisation et de référence se superposent.</p>
+    <div class="actions">${bouton('planPci', p ? 'Refaire le plan' : 'Établir le plan PCI')}</div>
+    ${p ? `${tableau(['', 'Séquentiel', 'Optimisé'], [
+      ['Collisions', p.avant.collisions, p.apres.collisions],
+      ['Confusions', p.avant.confusions, p.apres.confusions],
+      ['Conflits mod 3', pc(p.avant.mod3), pc(p.apres.mod3)],
+      ['Conflits mod 30', pc(p.avant.mod30), pc(p.apres.mod30)],
+    ])}
+    <p>Les conflits sont donnés en part du recouvrement entre cellules. ${p.groupes} groupes utilisés sur 168. ${p.echecs ? `${p.echecs} sites n'ont pas trouvé de groupe libre.` : ''}</p>
+    ${tableau(['Site', 'Secteur 1', 'Secteur 2', 'Secteur 3'], etat.sites.filter((s) => !s.enPanne).map((s) => [`<button class="lien" data-voir="${s.id}">${nomSite(s)}</button>`, ...[0, 1, 2].map((k) => s.secteurs[k]?.pci ?? '')]))}` : ''}`;
+  },
+
+  mesures: () => {
+    const c = etat.calibration, { a, b } = etat.radio.correction;
+    return `
+    <h2>Mesures de terrain</h2>
+    <p>Importez un relevé de RSRP fait avec un téléphone. L'outil corrige le modèle de propagation, puis vérifie le résultat sur un quart des points gardé de côté.</p>
+    <p class="note">Fichier CSV, colonnes : lat, lon, rsrp, site_lat, site_lon. Relevez à l'extérieur, avec la même bande que celle des hypothèses.</p>
+    <div class="actions">${bouton('ouvrirMesures', 'Importer un relevé')}</div>
+    ${message('mesures')}
+    ${c ? `<div id="nuage"></div>
+      ${tableau(['Erreur (RMSE) sur les points de contrôle', 'dB'], [["Modèle d'origine", nb(c.rmseAvant, 1)], ['Modèle calibré', nb(c.rmseApres, 1)]])}
+      <p>${c.n} mesures retenues${c.rejetes ? `, ${c.rejetes} lignes rejetées` : ''}. Correction : ${nb(c.a, 1)} dB à 100 m et ${nb(c.b, 1)} dB par décade. Masque mesuré : ${nb(c.sigma, 1)} dB.</p>
+      ${bouton('appliquerCalibration', 'Appliquer au modèle')}` : ''}
+    ${a || b ? `<p class="alerte">Le modèle est corrigé de ${nb(a, 1)} dB à 100 m et ${nb(b, 1)} dB par décade.</p>${bouton('annulerCalibration', "Revenir au modèle d'origine", { second: true })}` : ''}`;
+  },
+
+  bilan: () => {
+    const x = etat.ind && couts(etat.sites, etat.ind.population * etat.t.populationTotale, etat.couts);
+    const vide = { inactif: !etat.ind }, v2 = { ...vide, second: true };
+    return `
+    <h2>Bilan</h2>
+    ${x ? `${phare(nb(x.total / 1000, 1), `milliards de FCFA sur ${nb(etat.couts.annees)} ans, soit ${nb(x.parHabitant)} FCFA par habitant couvert`)}
+      ${tableau(['Poste', 'Millions de FCFA'], [[`Investissement (${x.neufs} sites neufs, ${x.couche2} couches ajoutées)`, nb(x.capex)], [`Exploitation de ${etat.sites.length} sites`, nb(x.opex)]])}` : sansReseau}
+    <details><summary>Hypothèses de coût</summary>
+      ${champ('couts', 'capexSite', 'Nouveau site', 'M FCFA', { min: 0, max: 1000 })}
+      ${champ('couts', 'capexCouche2', 'Bande ajoutée à un site', 'M FCFA', { min: 0, max: 1000 })}
+      ${champ('couts', 'opexAnnuel', 'Exploitation par an', 'M FCFA', { min: 0, max: 500 })}
+      ${champ('couts', 'annees', 'Durée', 'ans', { min: 1, max: 20, pas: 1 })}
+      <p class="note">Ces montants sont des ordres de grandeur à remplacer par ceux de l'opérateur.</p>
+    </details>
+    <h3>Comparer des scénarios</h3>
+    <div class="actions">${bouton('garder', 'Garder ce scénario', vide)}${etat.scenarios.length ? bouton('viderScenarios', 'Effacer la liste', { second: true }) : ''}</div>
+    ${etat.scenarios.length ? `<div class="defile">${tableau(['Scénario', 'Sites', 'Pop.', 'Médian', 'Saturées', 'Mds FCFA'], etat.scenarios.map((s) => [texte(s.nom), s.sites, pc(s.population), nb(s.median, 1), s.saturees, nb(s.cout, 1)]))}</div>` : ''}
+    <h3>Exports</h3>
+    <div class="actions">
+      ${bouton('imprimer', 'Imprimer le rapport', vide)}
+      ${bouton('csv', 'CSV', v2)}${bouton('kml', 'KML (Google Earth)', v2)}${bouton('geojson', 'GeoJSON (QGIS)', v2)}
+      ${bouton('atoll', 'Tables pour Atoll', v2)}${bouton('grille', 'Grille RSRP (QGIS)', v2)}
+    </div>
+    <p class="note">Seuil de planification utilisé : ${nb(seuil(), 1)} dBm en extérieur.</p>`;
+  },
+};

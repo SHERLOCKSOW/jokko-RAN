@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jokko RAN, planification radio LTE</title>
-<meta name="description" content="Outil de planification de l'interface radio LTE, appliqué au département de Dakar.">
+<meta name="description" content="Outil de planification de l'interface radio LTE, appliqué au département de Dakar et à toute autre zone.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2317408b'/%3E%3Cpath d='M16 17 6 8a14 14 0 0 1 20 0z' fill='%23f7b801'/%3E%3Cpath d='M16 17v10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="src/ui/style.css">
@@ -21,9 +21,18 @@
   <section class="panneau" id="panneau" role="tabpanel" aria-live="off"></section>
   <section class="scene" aria-label="Carte du réseau">
     <div id="carte"></div>
+    <div class="outils">
+      <label>Fond <select id="fond"></select></label>
+      <label>Opacité <input id="opacite" type="range" min="10" max="100" value="70"></label>
+      <button id="annuler" disabled>Annuler</button>
+    </div>
     <div class="couches" id="couches" role="radiogroup" aria-label="Couche affichée"></div>
     <div class="legende" id="legende"></div>
     <div class="lecture" id="lecture" hidden></div>
+    <div class="coupe" id="coupe" hidden>
+      <div class="coupe-tete"><b id="coupe-titre"></b><button id="fermer-coupe">Fermer</button></div>
+      <div id="coupe-dessin"></div>
+    </div>
     <div class="travail" id="travail" role="status" hidden><span></span></div>
   </section>
 </main>
