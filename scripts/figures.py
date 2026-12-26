@@ -70,3 +70,41 @@ ax.set(xlabel="Années", ylabel="Cellules saturées (%)", ylim=(0, 60))
 ax.grid(axis="y", color="#dde5ec")
 ax.legend(frameon=False, loc="upper left")
 garder(fig, "croissance")
+
+
+# Mesures réelles d'Édimbourg : nécessite /tmp/edimbourg.csv, voir mesures/README.md
+import os
+if os.path.exists("/tmp/edimbourg.csv"):
+    import numpy as np
+    import pandas as pd
+    M = json.load(open("rapport/mesures.json"))["edimbourg"]
+    P = pd.read_csv("/tmp/edimbourg.csv")
+    r = 6371000 * np.pi / 180
+    P["d"] = np.hypot((P.lat - P.site_lat) * r, (P.lon - P.site_lon) * r * np.cos(np.radians(P.site_lat)))
+
+    def uma(d, f, hb=30, hm=1.5):
+        d3, g = np.hypot(d, hb - hm), f / 1000
+        rupture = 4 * (hb - 1) * (hm - 1) * f * 1e6 / 299792458
+        los = np.where(d <= rupture, 28 + 22 * np.log10(d3) + 20 * np.log10(g),
+                       28 + 40 * np.log10(d3) + 20 * np.log10(g) - 9 * np.log10(rupture**2 + (hb - hm)**2))
+        nlos = np.maximum(los, 13.54 + 39.08 * np.log10(d3) + 20 * np.log10(g))
+        p = np.where(d <= 18, 1, 18 / d + np.exp(-d / 63) * (1 - 18 / d))
+        return p * los + (1 - p) * nlos
+
+    fig, axes = plt.subplots(1, 2, figsize=(6.6, 3.1), sharey=True)
+    for ax, f in zip(axes, [1800, 2600]):
+        q, m = P[P.bande == f], M[str(f)]
+        d = np.geomspace(50, 3000, 200)
+        prevu = 46 - 10 * np.log10(1200) + 17 - 2 - uma(d, f)
+        ax.scatter(q.d, q.rsrp, s=3, color=GRIS, alpha=0.45, lw=0, rasterized=True, label="Mesures")
+        ax.plot(d, prevu, color=OCRE, lw=2, label="Modèle d'origine")
+        ax.plot(d, prevu - m["a"] - m["b"] * np.log10(d / 100), color=BLEU, lw=2, label="Modèle calé")
+        ax.set(xscale="log", xlim=(50, 3000), ylim=(-140, -40), xlabel="Distance au site (m)", title=f"{f} MHz, {m['sites']} sites")
+        ax.set_xticks([50, 100, 300, 1000, 3000], ["50", "100", "300", "1000", "3000"])
+        ax.minorticks_off()
+        ax.grid(axis="y", color="#dde5ec")
+    axes[0].set_ylabel("RSRP (dBm)")
+    axes[0].legend(frameon=False, loc="lower left", fontsize=8, markerscale=3)
+    fig.tight_layout()
+    fig.savefig("rapport/figures/mesures-reelles.pdf", dpi=220)
+    plt.close(fig)

@@ -1,10 +1,10 @@
-# Tes captures de test
+# Captures de la campagne de tests
 
-Mets ici une capture par test, avec ce nom exact : `T01.png`, `T02.png`, ... jusqu'à `T12.png` (le format `.jpg` marche aussi).
+T03 à T12 sont déjà là. Il manque `T01.png` et `T02.png`, qui demandent une connexion (le format `.jpg` marche aussi).
 Écris ce que tu as observé dans `../mes-tests.tex`, puis recompile :
 
 ```bash
 cd rapport && xelatex rapport.tex && xelatex rapport.tex
 ```
 
-Chaque capture remplace automatiquement le cadre vide du chapitre « Campagne de tests ».
+Pour refaire un essai toi-même, remplace sa capture par la tienne, sous le même nom, et retire l'ancienne si l'extension change.

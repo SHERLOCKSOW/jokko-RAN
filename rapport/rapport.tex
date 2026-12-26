@@ -84,7 +84,7 @@ Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec
 \end{itemize}
 Une simulation d'usagers confirme ce chemin : 60~\% sont servis avec une bande, 88~\% avec deux, 97~\% après densification.
 
-Cinquante-huit tests automatiques contrôlent le moteur, et un second programme écrit séparément retrouve les mêmes résultats. L'étude va jusqu'à la croissance du trafic, aux événements, à l'énergie et aux liaisons de transmission. Les prédictions n'ont pas encore été comparées à des mesures de terrain. L'outil sait exploiter un relevé, et la campagne est la prochaine étape.
+Cinquante-huit tests automatiques contrôlent le moteur, et un second programme écrit séparément retrouve les mêmes résultats. L'étude va jusqu'à la croissance du trafic, aux événements, à l'énergie et aux liaisons de transmission. Le modèle de propagation a été confronté à des mesures LTE publiques prises à Édimbourg : l'écart moyen est de 1~dB à 1800~MHz. Il reste à faire le même contrôle à Dakar.
 
 \renewcommand{\contentsname}{Table des matières}
 \tableofcontents
@@ -186,7 +186,7 @@ O2. Bilan de liaison & Liens montant et descendant, marges, rayon de cellule & \
 O3. Simulation de scénarios & Monte-Carlo, pannes, événements, croissance, trafic de jour & \ref{ch:modeles}, \ref{ch:validation}\\
 Qualité de service & Débit médian et en bord, probabilité de service, usagers servis ou refusés, pannes & \ref{ch:modeles}, \ref{ch:validation}\\
 Tests approfondis & 58 tests, second programme, campagne manuelle & \ref{ch:validation}, \ref{ch:recette}\\
-Scénarios variés et données réelles & Trois bandes, réseau neuf ou à compléter, croissance, événement, trafic de jour, relief. Population et terrain réels, mesures radio à faire & \ref{ch:validation}\\ \midrule
+Scénarios variés et données réelles & Trois bandes, réseau neuf ou à compléter, croissance, événement, trafic de jour, relief. Population et terrain réels, mesures radio publiques d'Édimbourg et du Nigeria & \ref{ch:validation}\\ \midrule
 Livrable 1. Logiciel fonctionnel & Application web, paquet Linux, ligne de commande & \ref{ch:demo}\\
 Livrable 2. Rapport détaillé & Ce document & \\
 \bottomrule\end{tabularx}\end{table}
@@ -673,6 +673,43 @@ RSRP & moins de 0,0001 dB\\ Bande utilisée & aucun\\ SINR & 0,03 dB\\ Charge de
 \end{tabular}\end{table}
 Les écarts restants viennent du critère d'arrêt des itérations. Ce contrôle prouve que les formules sont bien programmées. Il ne prouve pas qu'elles décrivent Dakar : seules des mesures peuvent le faire.
 
+\section{Comparaison avec des mesures réelles}\label{sec:reel}
+Nous avons cherché des mesures publiques pour confronter le modèle à la réalité. Deux jeux conviennent.
+
+\begin{description}[style=nextline]
+\item[Édimbourg, LTE.] Un véhicule a relevé le RSRP d'un réseau commercial entre novembre 2025 et mai 2026~\cite{edimbourg}. Les coordonnées des sites sont fournies. Nous ne gardons que les mesures dont la distance au site est confirmée, à 160~m près, par le \emph{Timing Advance} du mobile. Nous les moyennons par carré de 25~m.
+\item[Ota, Nigeria.] Affaiblissement mesuré à 1800~MHz autour de trois stations GSM, sur un campus universitaire~\cite{covenant}. C'est le jeu le plus proche de notre région.
+\end{description}
+
+L'erreur « avant calage » utilise les hypothèses par défaut de l'outil, sans rien ajuster. L'erreur « après calage » est mesurée sur des sites, ou un trajet, que le calage n'a jamais vus.
+
+\begin{table}[H]\centering\small
+\caption{Modèle UMa de l'outil face aux mesures}\label{tab:reel}
+\begin{tabular}{lrrr}
+\toprule & Édimbourg 1800 & Édimbourg 2600 & Ota 1800\\ \midrule
+Points & 3\,587 & 3\,027 & 3\,575\\
+Sites & 66 & 32 & 3\\
+Écart moyen avant calage (dB) & 1,0 & $-2{,}9$ & $-27{,}5$\\
+Erreur RMSE avant calage (dB) & 11,9 & 12,0 & 30,9\\
+Erreur RMSE après calage (dB) & 9,1 & 9,3 & 9,1\\ \bottomrule
+\end{tabular}
+
+\smallskip\footnotesize Un écart négatif veut dire que le signal réel est plus faible que prévu.
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{mesures-reelles.pdf}
+\caption{RSRP mesuré à Édimbourg et prévu par l'outil, selon la distance}\label{fig:reel}
+\end{figure}
+
+Trois conclusions :
+\begin{itemize}
+\item \textbf{À Édimbourg, le niveau moyen est bon.} L'écart est de 1 à 3~dB, alors que la puissance et l'antenne de l'opérateur nous sont inconnues.
+\item \textbf{La pente est trop forte.} Le modèle est optimiste près du site et pessimiste au-delà du kilomètre. Deux causes sont probables : près du pylône, le mobile est sous le faisceau de l'antenne ; loin, on ne mesure que les endroits où le signal passe encore.
+\item \textbf{À Ota, le modèle se trompe de 27~dB.} COST~231 et Okumura-Hata se trompent aussi, de 20 et 25~dB. L'article ne donne ni la hauteur des antennes ni la puissance, et le récepteur était dans une voiture : on ne peut pas dire d'où vient l'écart. Un calage sur deux trajets ramène l'erreur à 9,1~dB sur le troisième.
+\end{itemize}
+Un modèle peut donc convenir à une ville et échouer dans une autre. C'est pourquoi l'outil intègre le calage, et pourquoi des mesures à Dakar restent nécessaires avant tout investissement. À 800~MHz, le jeu d'Édimbourg n'offre que 118 points sur 12 sites, trop peu pour conclure.
+
 \section{Défauts trouvés à la relecture}
 Une relecture sur des cas limites a révélé quatre défauts, corrigés depuis et couverts par des tests :
 \begin{itemize}
@@ -941,7 +978,7 @@ Population couverte : 99.6 %. Cellules saturées : 0.
 \bottomrule\end{tabularx}\end{table}
 
 \chapter{Campagne de tests}\label{ch:recette}
-Les tests automatiques vérifient les calculs. Cette campagne vérifie l'application comme un utilisateur la voit, à la main, sur l'application en ligne ou installée. Avant de commencer, choisir \textbf{Repartir de zéro} dans l'étape Zone.
+Les tests automatiques vérifient les calculs. Cette campagne vérifie l'application comme un utilisateur la voit. Les essais T01 et T02 demandent une connexion et sont faits à la main. Les essais T03 à T12 ont été joués par un navigateur piloté (Chrome 159, Ubuntu 24.04), le 26 décembre 2026, qui a pris les captures. Avant de commencer, choisir \textbf{Repartir de zéro} dans l'étape Zone.
 
 \input{mes-tests}\bigskip
 
@@ -954,10 +991,10 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 \essai{T06}{Capacité}{Capacité : \emph{Ajouter la bande où il faut}, puis \emph{Ajouter des sites}.}{91 cellules saturées, puis 0 avec 158 sites.}
 \essai{T07}{Plans de fréquences}{Fréquences et PCI : \emph{Comparer les trois plans}.}{La réutilisation 1 donne 0 cellule saturée, les deux autres davantage.}
 \essai{T08}{Plan de PCI}{\emph{Établir le plan PCI}.}{0 collision et 0 confusion dans la colonne Optimisé.}
-\essai{T09}{Panne et profil}{Qualité : ouvrir le premier site critique, cocher \emph{Simuler une panne}, annuler, puis \emph{Tracer un profil} vers les Mamelles.}{La population couverte baisse, puis revient. La coupe du terrain s'affiche.}
-\essai{T10}{Exports}{Bilan : exporter en KML et l'ouvrir dans Google Earth ou QGIS.}{Les 158 sites sont au bon endroit sur Dakar.}
+\essai{T09}{Panne et profil}{Qualité : ouvrir le premier site critique, cocher \emph{Simuler une panne}, annuler, puis \emph{Tracer un profil} vers l'ouest de la ville.}{La population couverte baisse, puis revient. La coupe du terrain s'affiche.}
+\essai{T10}{Exports}{Bilan : exporter en KML et en CSV. Repartir de zéro, puis réimporter le CSV.}{158 points dans le KML, tous à Dakar. Le réseau réimporté est identique.}
 \essai{T11}{Application Linux}{Installer le paquet \texttt{.deb}, lancer Jokko RAN depuis le menu, couper la connexion et relancer.}{L'application s'ouvre et calcule sans connexion.}
-\essai{T12}{Mesures de terrain}{Suivre \texttt{docs/protocole-mesures.md}, puis importer le relevé dans Mesures.}{L'erreur du modèle calibré est plus faible que celle du modèle d'origine sur les points de contrôle.}
+\essai{T12}{Mesures réelles}{Hypothèses : 1800~MHz, 20~MHz. Mesures : importer le relevé d'Édimbourg (\texttt{mesures/README.md}).}{L'erreur du modèle calibré est plus faible que celle du modèle d'origine sur les points de contrôle.}
 
 \chapter{Discussion}
 \section{Ce que l'outil peut apporter à un opérateur}
@@ -970,7 +1007,7 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 
 \section{Limites}
 \begin{itemize}
-\item Aucune mesure de terrain n'a été faite. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
+\item Aucune mesure n'a été faite à Dakar. Le modèle a été comparé à des mesures d'autres villes (section~\ref{sec:reel}), et la bande de 800~MHz y est trop peu représentée pour conclure. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
 \item Les bâtiments ne sont pas modélisés un par un.
 \item La population est uniforme sur la partie bâtie de chaque arrondissement. Le trafic de jour repose sur des coefficients saisis à la main, pas sur des déplacements mesurés.
 \item La base de l'ANAT est au 1/200\,000 et date d'avant 2015. L'ancien aéroport y figure comme zone inhabitée.
@@ -1037,6 +1074,8 @@ JavaScript, Leaflet, Node.js, Electron, Python (Matplotlib, Shapely, SciPy), \La
 \bibitem{leskovec} J. Leskovec et al., « Cost-effective outbreak detection in networks », \emph{ACM KDD}, 2007.
 \bibitem{bandh} T. Bandh, G. Carle et H. Sanneck, « Graph coloring based physical-cell-ID assignment for LTE networks », \emph{IWCMC}, 2009.
 \bibitem{brelaz} D. Brélaz, « New methods to color the vertices of a graph », \emph{Communications of the ACM}, 22(4), 1979.
+\bibitem{edimbourg} Melrose Networks, \emph{Cellular Mobility \& Positioning Research Dataset}, version du 11 mai 2026, \url{https://github.com/melrosenetworks/cellular-mobility-research-dataset}.
+\bibitem{covenant} S. I. Popoola et al., « Path loss dataset for modeling radio wave propagation in smart campus environment », \emph{Data in Brief}, 17, 2018, p. 1062-1073, licence CC BY 4.0.
 \end{thebibliography}
 
 \appendix

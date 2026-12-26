@@ -32,6 +32,10 @@ La fiche d'un site permet de le déplacer, de simuler sa panne, de lire son pér
 
 Fonds de carte : OpenStreetMap, OpenTopoMap, Sentinel-2, ou un plan embarqué qui fonctionne sans connexion.
 
+## Face à des mesures réelles
+
+Sur 66 sites LTE d'Édimbourg à 1800 MHz, l'écart moyen du modèle est de 1 dB, et l'erreur RMSE de 9 dB après calage, mesurée sur des sites que le calage n'a pas vus. Sur un campus du Nigeria, l'écart atteint 27 dB avant calage : il faut mesurer avant de construire. Détails et données dans [mesures/](mesures/README.md).
+
 ## Installer sous Linux
 
 Le paquet `.deb` se trouve dans l'onglet Releases du dépôt, une fois une version étiquetée (`git tag v2.0.0 && git push --tags`) :
@@ -83,6 +87,7 @@ src/moteur/     calculs, sans aucune dépendance à l'interface
 src/ui/         interface et carte
 bin/            ligne de commande
 bureau/         application de bureau
+mesures/        relevés publics pour contrôler le modèle
 tests/          tests unitaires
 scripts/        scénarios du rapport
 rapport/        rapport LaTeX, figures et résultats
