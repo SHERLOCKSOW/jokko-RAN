@@ -1,0 +1,42 @@
+name: Applications de bureau
+# Se lance quand on pousse une étiquette de version (git tag v2.0.0 && git push --tags),
+# ou à la main depuis l'onglet Actions.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  paquets:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: bureau } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npm run dist
+      - if: matrix.os == 'ubuntu-latest'
+        run: ./faire-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jokko-ran-${{ matrix.os }}
+          path: |
+            bureau/dist/*.deb
+            bureau/dist/*.AppImage
+            bureau/dist/*.exe
+            bureau/dist/*.dmg
+  version:
+    needs: paquets
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: paquets, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" paquets/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env: { GH_TOKEN: '${{ github.token }}' }

@@ -1,0 +1,24 @@
+{
+  "name": "jokko-ran",
+  "productName": "Jokko RAN",
+  "version": "2.0.0",
+  "description": "Planification de l'interface radio des réseaux LTE",
+  "author": "Jokko RAN",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "copier": "node copier.cjs",
+    "start": "npm run copier && electron .",
+    "dist": "npm run copier && electron-builder --publish never"
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "sn.jokko.ran",
+    "files": ["main.cjs", "app/**", "build/icon.png"],
+    "artifactName": "jokko-ran-${version}-${os}-${arch}.${ext}",
+    "linux": { "target": ["AppImage", "tar.gz"], "category": "Science", "icon": "build/icon.png", "executableName": "jokko-ran", "maintainer": "Jokko RAN" },
+    "win": { "target": ["nsis"], "icon": "build/icon.png" },
+    "mac": { "target": ["dmg"], "icon": "build/icon.png", "category": "public.app-category.utilities", "identity": null }
+  }
+}

@@ -7,3 +7,7 @@ rapport/*.toc
 rapport/*.fls
 rapport/*.fdb_latexmk
 dist/
+bureau/app/
+bureau/dist/
+bureau/node_modules/
+resultats-jokko/
