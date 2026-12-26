@@ -1,0 +1,13 @@
+{
+  "name": "jokko-ran",
+  "version": "1.0.0",
+  "description": "Planification de l'interface radio LTE, cas d'étude du département de Dakar",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test tests/*.test.js",
+    "scenarios": "node scripts/scenarios.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+rapport/*.aux
+rapport/*.out
+rapport/*.toc
+rapport/*.fls
+rapport/*.fdb_latexmk
+dist/
