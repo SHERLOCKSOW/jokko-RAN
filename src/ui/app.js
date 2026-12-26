@@ -3,17 +3,18 @@ import { creerTerritoire, estDansTerritoire, lireZones, pasConseille } from '../
 import { altitude, poserRelief, profilTerrain } from '../moteur/relief.js';
 import { MODELES } from '../moteur/propagation.js';
 import { dimensionner } from '../moteur/bilan.js';
-import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
+import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
 import { creerSite, indicateurs, predire } from '../moteur/couverture.js';
 import { placementRegulier, placerSites, reglerAntennes } from '../moteur/placement.js';
-import { ajouterCapacite, compterSaturees, densifier, enService, predireReseau, sitesCritiques } from '../moteur/reseau.js';
+import { ajouterCapacite, compterSaturees, densifier, enService, predireReseau, projeter, sitesCritiques } from '../moteur/reseau.js';
+import { planifierLiaisons, siteCentral, traficParSite } from '../moteur/infra.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../moteur/pci.js';
 import { calibrer, lireReleve } from '../moteur/calibration.js';
 import { importerSites } from '../moteur/import.js';
 import { couts, lireProjet, versAtoll, versCsv, versGeoJson, versGrille, versKml, versProjet } from '../moteur/export.js';
 import { COUCHES, creerCarte, FONDS, imageReseau, legende, peindre } from './carte.js';
 import { chargerPylones, chargerRelief } from './enligne.js';
-import { coupeTerrain, courbeCouverture, nuageCalibration } from './graphiques.js';
+import { barresProjection, coupeTerrain, courbeCouverture, nuageCalibration } from './graphiques.js';
 import { ETAPES, ETAPES_SITE, PANNEAUX, tableau } from './panneaux.js';
 import { $, debitMax, demande, emprise, etat, nb, nomSite, pc, reseauVide, seuil, texte } from './etat.js';
 
@@ -24,13 +25,17 @@ const PART_SURFACE = 0.25;
 
 const respirer = () => new Promise((r) => setTimeout(r, 0));
 
+let foyer = null;
+
 async function travailler(annonce, tache) {
   if (etat.occupe) return;
   etat.occupe = true;
   const ligne = $('travail').firstElementChild;
   $('travail').hidden = false;
   ligne.textContent = annonce;
-  document.querySelectorAll('.panneau button').forEach((b) => { b.disabled = true; });
+  // Champs bloqués eux aussi : une valeur saisie pendant un calcul serait ignorée.
+  foyer = document.activeElement?.id;
+  document.querySelectorAll('.panneau button, .panneau input, .panneau select').forEach((b) => { b.disabled = true; });
   await respirer(); await respirer();
   try { await tache((m) => { ligne.textContent = m; return respirer(); }); }
   finally { etat.occupe = false; $('travail').hidden = true; afficher(); sauvegarder(); }
@@ -38,6 +43,8 @@ async function travailler(annonce, tache) {
 
 function calculer(pred = null) {
   const { t, sites, radio } = etat;
+  Object.assign(etat, { projection: null, liaisons: null });
+  if (!sites.includes(etat.collecte)) etat.collecte = null;
   if (!enService(sites).length) { Object.assign(etat, { pred: null, ind: null, critiques: null }); return; }
   etat.pred = pred ?? predireReseau(t, sites, radio, etat.couche2, demande());
   etat.ind = indicateurs(t, etat.pred, seuil());
@@ -47,7 +54,7 @@ const recalculer = () => travailler('Calcul de la couverture', async () => { cal
 
 // Le plan PCI dépend des voisinages : il est à refaire dès que le réseau change.
 function reseauModifie() {
-  if (etat.pci) etat.sites.forEach((s) => s.secteurs.forEach((c) => { c.pci = null; }));
+  if (etat.pci) etat.sites.forEach((s) => { if (!s.existant) s.secteurs.forEach((c) => { c.pci = null; }); });
   etat.pci = null; etat.profil = null; etat.capacite = null; etat.densification = null;
 }
 
@@ -97,26 +104,39 @@ const renforcer = () => travailler('Ajout de la bande haute', async (dire) => {
 const densifierReseau = () => travailler('Densification', async (dire) => {
   memoriser();
   const avant = etat.sites.length;
-  const r = await densifier(etat.t, etat.sites, etat.radio, etat.couche2, demande(), {
+  const k = (1 + etat.energie.croissance / 100) ** etat.energie.horizon;
+  const r = await densifier(etat.t, etat.sites, etat.radio, etat.couche2, demande().map((d) => d * k), {
     progression: (e) => dire(`${e.saturees} cellules saturées, ${e.sites} sites`),
   });
   etat.sites = r.sites;
   reseauModifie();
   calculer();
-  etat.densification = { avant, apres: r.sites.length, saturees: r.etapes.at(-1).saturees };
+  etat.densification = { avant, apres: r.sites.length, refuse: r.etapes.at(-1).refuse };
 });
 
 const planPci = () => travailler('Planification des PCI', async () => {
   const g = grapheVoisinage(etat.t, etat.pred);
-  const plan = planifierPci(g);
+  const plan = planifierPci(g, { fixes: g.cellules.map((c) => (c.site.existant ? c.secteur.pci : null)) });
   plan.pci.forEach((v, i) => { etat.pred.cellules[i].secteur.pci = v; });
   etat.pci = { ...plan, avant: evaluerPci(g, pciSequentiel(g)), apres: evaluerPci(g, plan.pci) };
+});
+
+const projeterReseau = () => travailler('Projection du trafic', async (dire) => {
+  etat.projection = await projeter(etat.t, etat.sites, etat.radio, etat.couche2, demande(), etat.energie.croissance, {
+    progression: (a) => dire(`Projection, année ${a}`),
+  });
+});
+
+const relier = () => travailler('Calcul des liaisons', async () => {
+  const actifs = enService(etat.sites);
+  const collecte = actifs.includes(etat.collecte) ? etat.collecte : siteCentral(actifs);
+  etat.liaisons = planifierLiaisons(etat.t, actifs, collecte, traficParSite(actifs, etat.pred, demande()));
 });
 
 // ---------- Projet et zone ----------
 
 const reglages = () => ({
-  radio: etat.radio, trafic: etat.trafic, couts: etat.couts, couche2: etat.couche2,
+  radio: etat.radio, trafic: etat.trafic, couts: etat.couts, couche2: etat.couche2, energie: etat.energie,
   cible: etat.cible, kMin: etat.kMin, surfaceAussi: etat.surfaceAussi, zones: etat.zonesPerso, scenarios: etat.scenarios,
 });
 
@@ -134,7 +154,8 @@ function installerZone(zones) {
     etat.t = creerDakar();
     etat.reliefSource = 'ANAT, 1/200 000';
   }
-  Object.assign(etat, reseauVide(), { pylones: [], annulations: [], profil: null });
+  Object.assign(etat, reseauVide(), { pylones: [], annulations: [], profil: null, evenement: null });
+  etat.trafic.facteurs = [];
   carte.territoire(etat.t); carte.pylones([]);
 }
 
@@ -143,6 +164,7 @@ function appliquerProjet(p) {
   Object.assign(etat, reseauVide(), {
     radio: { ...radioParDefaut(), ...p.radio }, trafic: { ...traficParDefaut(), ...p.trafic },
     couts: { ...coutsParDefaut(), ...p.couts }, couche2: { ...couche2ParDefaut(), ...p.couche2 },
+    energie: { ...energieParDefaut(), ...p.energie }, evenement: null,
     cible: p.cible ?? 95, kMin: p.kMin ?? 0, surfaceAussi: p.surfaceAussi ?? true, scenarios: p.scenarios ?? [], sites: p.sites,
   });
 }
@@ -150,11 +172,13 @@ function appliquerProjet(p) {
 // ---------- Affichage ----------
 
 function afficherPanneau() {
-  const actif = document.activeElement?.id;
+  const actif = document.activeElement?.id || foyer;
+  foyer = null;
   $('etapes').innerHTML = ETAPES.map(([k, l]) => `<button role="tab" id="onglet-${k}" aria-controls="panneau" aria-selected="${k === etat.etape}" data-aller="${k}">${l}</button>`).join('');
   $('panneau').setAttribute('aria-labelledby', `onglet-${etat.etape}`);
   $('panneau').innerHTML = PANNEAUX[etat.etape]();
   if ($('courbe')) courbeCouverture($('courbe'), etat.placement, etat.cible);
+  if ($('projection')) barresProjection($('projection'), etat.projection);
   if ($('nuage')) nuageCalibration($('nuage'), etat.calibration);
   if (actif) $(actif)?.focus({ preventScroll: true });
 }
@@ -164,6 +188,8 @@ function afficherCarte() {
   const visible = pred || COUCHES[etat.couche].terrain;
   carte.couche(visible ? peindre(t, pred, etat.couche, seuil(), debitMax()) : null, etat.opacite);
   carte.sites(etat.sites, etat.choisi);
+  carte.evenement(etat.evenement, etat.foule.rayon);
+  carte.liaisons(etat.liaisons);
   $('couches').innerHTML = Object.entries(COUCHES).map(([k, c]) => `<button role="radio" aria-checked="${k === etat.couche}" data-couche="${k}" ${pred || c.terrain ? '' : 'disabled'}>${c.nom}</button>`).join('');
   $('legende').hidden = !visible;
   if (visible) $('legende').innerHTML = legende(etat.couche, seuil(), debitMax());
@@ -210,6 +236,11 @@ const carte = creerCarte($('carte'), {
   },
   surClic(x, y) {
     if (etat.occupe) return;
+    if (etat.modeEvenement) {
+      etat.modeEvenement = false;
+      if (estDansTerritoire(etat.t, x, y)) { etat.evenement = { x, y }; recalculer(); } else afficher();
+      return;
+    }
     if (etat.modeProfil && etat.choisi) {
       etat.profil = { site: etat.choisi, x, y };
       etat.modeProfil = false; afficher(); return;
@@ -284,7 +315,7 @@ async function imprimer() {
 }
 
 const ACTIONS = {
-  placer, regler, renforcer, densifierReseau, planPci, imprimer,
+  placer, regler, renforcer, densifierReseau, projeterReseau, relier, planPci, imprimer,
   csv: () => telecharger('jokko-sites.csv', `\uFEFF${versCsv(etat.t, etat.sites)}`, 'text/csv'),
   kml: () => telecharger('jokko-sites.kml', versKml(etat.t, etat.sites), 'application/vnd.google-earth.kml+xml'),
   geojson: () => telecharger('jokko-sites.geojson', JSON.stringify(versGeoJson(etat.t, etat.sites), null, 1), 'application/geo+json'),
@@ -299,7 +330,7 @@ const ACTIONS = {
   ouvrirProjet: () => choisirFichier('.json', (contenu) => tenter('projet', () => { appliquerProjet(lireProjet(contenu)); recalculer(); })),
   nouveau: () => {
     installerZone(null);
-    Object.assign(etat, { radio: radioParDefaut(), trafic: traficParDefaut(), couts: coutsParDefaut(), couche2: couche2ParDefaut(), cible: 95, kMin: 0, scenarios: [], messages: {}, calibration: null });
+    Object.assign(etat, { radio: radioParDefaut(), trafic: traficParDefaut(), couts: coutsParDefaut(), couche2: couche2ParDefaut(), energie: energieParDefaut(), cible: 95, kMin: 0, scenarios: [], messages: {}, calibration: null });
     placer();
   },
   importerZone: () => choisirFichier('.geojson,.json', (contenu) => tenter('zone', () => {
@@ -356,6 +387,10 @@ const ACTIONS = {
     etat.sites = etat.sites.filter((s) => s !== etat.choisi); etat.choisi = null;
     reseauModifie(); recalculer();
   },
+  placerEvenement: () => { etat.modeEvenement = !etat.modeEvenement; etat.choisi = null; afficher(); },
+  retirerEvenement: () => { etat.evenement = null; recalculer(); },
+  retirerLiaisons: () => { etat.liaisons = null; afficher(); },
+  collecter: () => { etat.collecte = etat.choisi; etat.choisi = null; etat.etape = 'infra'; relier(); },
   tracerProfil: () => { etat.modeProfil = !etat.modeProfil; afficherPanneau(); },
   garder: () => {
     const c = couts(etat.sites, etat.ind.population * etat.t.populationTotale, etat.couts);
@@ -382,7 +417,7 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   if (b.id === 'annuler') annuler();
   else if (b.id === 'fermer-coupe') { etat.profil = null; afficherProfil(); }
-  else if (d.aller) { etat.etape = d.aller; etat.modeProfil = false; afficherPanneau(); $('panneau').scrollTop = 0; }
+  else if (d.aller) { etat.etape = d.aller; etat.modeProfil = false; etat.modeEvenement = false; afficherPanneau(); $('panneau').scrollTop = 0; }
   else if (d.couche) { etat.couche = d.couche; afficherCarte(); }
   else if (d.voir) choisir(etat.sites.find((s) => String(s.id) === d.voir));
   else if (d.part) { etat.trafic.partMarche = Number(d.part); hypothesesModifiees(); }
@@ -396,8 +431,9 @@ function hypothesesModifiees() {
 }
 
 document.addEventListener('change', (e) => {
-  const c = e.target, { groupe, cle, direct, secteur, site, coche } = c.dataset;
+  const c = e.target, { groupe, cle, direct, secteur, site, coche, facteur } = c.dataset;
   if (c.id === 'fond') { carte.fond(c.value); return; }
+  if (etat.occupe) return;
   if (c.type === 'number' && !c.checkValidity()) { c.reportValidity(); return; }
   if (direct) { etat[direct] = c.type === 'checkbox' ? c.checked : c.type === 'number' ? Number(c.value) : c.value; if (direct === 'completer') afficherPanneau(); return; }
   if (site || secteur || coche) {
@@ -408,9 +444,15 @@ document.addEventListener('change', (e) => {
     if (coche !== 'couche2' && coche !== 'existant') reseauModifie();
     recalculer(); return;
   }
+  if (facteur) {
+    etat.trafic.facteurs = etat.t.zones.map((_, i) => (i === Number(facteur) ? Number(c.value) : etat.trafic.facteurs[i] ?? 1));
+    recalculer(); return;
+  }
   if (!groupe) return;
   etat[groupe][cle] = cle === 'modele' ? c.value : Number(c.value);
   if (groupe === 'couts') { afficherPanneau(); sauvegarder(); return; }
+  if (groupe === 'energie') { etat.projection = null; afficherPanneau(); sauvegarder(); return; }
+  if (groupe === 'foule') { if (etat.evenement) recalculer(); return; }
   if (groupe === 'couche2') { if (etat.sites.some((s) => s.couche2)) recalculer(); return; }
   if (cle === 'frequence' && etat.couche2.frequence === etat.radio.frequence) etat.couche2.frequence = etat.radio.frequence === 1800 ? 2600 : 1800;
   if (cle === 'hauteurSite') etat.sites.forEach((s) => { if (!s.existant) s.hauteur = etat.radio.hauteurSite; });
@@ -421,7 +463,7 @@ $('opacite').addEventListener('input', (e) => { etat.opacite = Number(e.target.v
 
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); annuler(); return; }
-  if (e.key === 'Escape' && (etat.modeProfil || etat.profil)) { etat.modeProfil = false; etat.profil = null; afficher(); return; }
+  if (e.key === 'Escape' && (etat.modeProfil || etat.modeEvenement || etat.profil)) { etat.modeProfil = false; etat.modeEvenement = false; etat.profil = null; afficher(); return; }
   if (e.target.getAttribute?.('role') !== 'tab' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
   const i = ETAPES.findIndex(([k]) => k === etat.etape);
   etat.etape = ETAPES[(i + (e.key === 'ArrowRight' ? 1 : ETAPES.length - 1)) % ETAPES.length][0];
@@ -430,6 +472,9 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (etat.profil) afficherProfil(); });
 
 // ---------- Démarrage ----------
+
+// Garde l'application disponible sans connexion après une première visite.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 $('fond').innerHTML = Object.entries(FONDS).map(([k, f]) => `<option value="${k}">${f.nom}</option>`).join('');
 carte.territoire(etat.t);

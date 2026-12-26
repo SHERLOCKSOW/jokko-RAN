@@ -21,8 +21,8 @@ button, input, select { font: inherit; color: inherit; }
 .entete { background: var(--bleu); color: #fff; display: flex; align-items: stretch; gap: 32px; padding: 0 20px; border-bottom: 5px solid var(--jaune); }
 .marque { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .marque h1 { font: 600 24px/1 var(--etroit); margin: 0; white-space: nowrap; }
-#etapes { display: flex; overflow-x: auto; }
-#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 13px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+#etapes { display: flex; overflow-x: auto; min-width: 0; }
+#etapes button { background: none; border: 0; color: #dbe5f7; padding: 0 12px; min-height: 52px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 #etapes button:hover { color: #fff; background: var(--bleu-nuit); }
 #etapes button[aria-selected=true] { background: var(--jaune); color: var(--encre); }
 #etapes button:focus-visible { outline-color: #fff; outline-offset: -4px; }

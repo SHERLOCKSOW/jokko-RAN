@@ -62,6 +62,17 @@ export function nuageCalibration(hote, c) {
     <path d="${ligne((o) => o.prevu - c.a - c.b * o.x)}" fill="none" stroke="#17408b" stroke-width="2.5"/></svg>`;
 }
 
+export function barresProjection(hote, etapes) {
+  const max = Math.max(1, ...etapes.map((e) => e.saturees));
+  const l = (W - 20) / etapes.length;
+  hote.innerHTML = `<svg class="graphe" viewBox="0 0 ${W} 150" role="img" aria-label="Cellules saturées par année">${etapes.map((e, i) => {
+    const h = (100 * e.saturees) / max, x = 10 + i * l;
+    return `<rect x="${x + 5}" y="${122 - h}" width="${l - 10}" height="${Math.max(h, 1)}" rx="2" fill="#17408b"><title>année ${e.annee} : ${e.saturees}</title></rect>
+      <text x="${x + l / 2}" y="${116 - h}" text-anchor="middle" style="font-weight:600;fill:#14233b">${e.saturees}</text>
+      <text x="${x + l / 2}" y="140" text-anchor="middle">${i ? `+${e.annee} an${e.annee > 1 ? 's' : ''}` : "aujourd'hui"}</text>`;
+  }).join('')}</svg>`;
+}
+
 // Coupe de terrain entre un site et un point : sol, rayon direct et première zone de Fresnel.
 export function coupeTerrain(hote, p) {
   const L = Math.max(320, hote.clientWidth), H2 = 150, g = 44, b = 22;

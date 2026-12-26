@@ -127,7 +127,8 @@ export function creerCarte(element, { surSurvol, surClic, surSite, surDeplacemen
   const noms = dessinerPlan(carte);
   L.control.scale({ imperial: false }).addTo(carte);
 
-  let t = null, bornes = null, image = null, poignee = null, tuiles = null, trait = null;
+  let t = null, bornes = null, image = null, poignee = null, tuiles = null, trait = null, rond = null;
+  const liens = L.layerGroup().addTo(carte);
   const contours = L.layerGroup().addTo(carte);
   const groupe = L.layerGroup().addTo(carte);
   const pylones = L.layerGroup().addTo(carte);
@@ -174,6 +175,19 @@ export function creerCarte(element, { surSurvol, surClic, surSite, surDeplacemen
           color: '#f7b801', weight: 4, interactive: false,
         }).addTo(carte);
       }
+    },
+    evenement(e, rayon) {
+      rond?.remove(); rond = null;
+      if (e) rond = L.circle(t.projection.versLonLat(e.x, e.y).reverse(), { radius: rayon, color: '#14233b', weight: 2, dashArray: '6 5', fillColor: '#f7b801', fillOpacity: 0.35, interactive: false }).addTo(carte);
+    },
+    liaisons(r) {
+      liens.clearLayers();
+      for (const l of r?.liens ?? []) {
+        L.polyline([l.de, l.vers].map((s) => t.projection.versLonLat(s.x, s.y).reverse()), {
+          color: l.clair ? '#f7b801' : '#b93820', weight: 2 + Math.min(5, l.mbps / 400), dashArray: l.clair ? null : '6 5', interactive: false,
+        }).addTo(liens);
+      }
+      if (r) L.circleMarker(t.projection.versLonLat(r.collecte.x, r.collecte.y).reverse(), { radius: 10, color: '#14233b', weight: 3, fillColor: '#f7b801', fillOpacity: 1, interactive: false }).addTo(liens);
     },
     pylones(points) {
       pylones.clearLayers();

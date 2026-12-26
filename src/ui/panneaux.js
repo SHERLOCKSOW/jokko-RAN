@@ -1,5 +1,6 @@
 // Contenu de chaque étape. Ces fonctions lisent l'état et rendent du HTML, sans rien modifier.
 import { controleDomaine, MODELES } from '../moteur/propagation.js';
+import { consommation } from '../moteur/infra.js';
 import { dimensionner, probaSurface, RB_PAR_BANDE } from '../moteur/bilan.js';
 import { BANDES, OPERATEURS } from '../moteur/parametres.js';
 import { couts } from '../moteur/export.js';
@@ -8,7 +9,7 @@ import { etat, nb, nomSite, pc, seuil, texte } from './etat.js';
 
 export const ETAPES = [
   ['zone', 'Zone'], ['hypotheses', 'Hypothèses'], ['dimensionnement', 'Dimensionnement'], ['placement', 'Placement'],
-  ['capacite', 'Capacité'], ['qualite', 'Qualité'], ['pci', 'PCI'], ['mesures', 'Mesures'], ['bilan', 'Bilan'],
+  ['capacite', 'Capacité'], ['qualite', 'Qualité'], ['pci', 'PCI'], ['infra', 'Énergie et liaisons'], ['mesures', 'Mesures'], ['bilan', 'Bilan'],
 ];
 export const ETAPES_SITE = ['placement', 'capacite', 'qualite'];
 
@@ -44,8 +45,16 @@ function ficheSite() {
     <label class="case"><input type="checkbox" id="site-existant" data-coche="existant" ${s.existant ? 'checked' : ''}> Site déjà en service</label>
     <label class="case"><input type="checkbox" id="site-panne" data-coche="enPanne" ${s.enPanne ? 'checked' : ''}> Simuler une panne</label>
     <p class="note">Périmètre de sécurité du public devant les antennes : ${nb(distanceSecurite(radios), 1)} m (ICNIRP 2020, pleine puissance).</p>
-    <div class="actions">${bouton('tracerProfil', etat.modeProfil ? 'Cliquez un point sur la carte' : 'Tracer un profil', { second: true })}${bouton('supprimerSite', 'Supprimer', { second: true })}</div></section>`;
+    <div class="actions">${bouton('tracerProfil', etat.modeProfil ? 'Cliquez un point sur la carte' : 'Tracer un profil', { second: true })}${bouton('supprimerSite', 'Supprimer', { second: true })}${bouton('collecter', 'Point de collecte', { second: true })}</div></section>`;
 }
+
+const horizon = () => champ('energie', 'horizon', 'Prévoir le trafic dans', 'ans', { min: 0, max: 15, pas: 1 });
+const phraseProjection = (p) => {
+  const plein = p.find((e) => e.saturees > 0);
+  if (!plein) return 'Aucune cellule ne sature sur la période.';
+  const fin = p.at(-1);
+  return `${plein.annee === 0 ? 'Des cellules saturent dès aujourd\'hui' : `Les premières cellules saturent l'année ${plein.annee}`}. L'année ${fin.annee}, avec ${nb(fin.facteur, 1)} fois plus de trafic, elles sont ${fin.saturees} sur ${fin.cellules}.`;
+};
 
 export const PANNEAUX = {
   zone: () => {
@@ -81,6 +90,7 @@ export const PANNEAUX = {
       ${choix('radio', 'frequence', 'Bande', BANDES.map((b) => [b.frequence, b.nom]))}
       ${choix('radio', 'largeurBande', 'Largeur', largeurs)}
       ${choix('radio', 'modele', 'Modèle', Object.entries(MODELES).map(([k, m]) => [k, m.nom]))}
+      ${choix('radio', 'flux', 'Antennes (MIMO)', [[1, 'un flux, prudent'], [2, '2 x 2'], [4, '4 x 4']])}
       ${champ('radio', 'sigma', 'Écart type du masque', 'dB', { min: 1, max: 15 })}
     </details>
     <details open><summary>Station de base</summary>
@@ -106,6 +116,10 @@ export const PANNEAUX = {
       ${champ('trafic', 'efficaciteMoyenne', 'Efficacité moyenne', 'bit/s/Hz', { min: 0.2, max: 4.4 })}
       ${champ('trafic', 'chargeCible', 'Charge cible', '%', { min: 10, max: 100 })}
       <p class="note">Parts de marché : ARTP, fin 2025. Volume moyen de 4,3 Go : ARTP, début 2025. Ce sont des moyennes nationales.</p>
+    </details>
+    <details><summary>Où se trouve le trafic</summary>
+      <p class="note">1 : chacun est chez soi. Montez une zone à 2 ou 3 pour simuler les bureaux en journée. Le trafic total ne change pas.</p>
+      ${etat.t.zones.slice(0, 30).map((z, i) => `<label class="champ">${texte(z.nom)}<input type="number" id="facteur-${i}" data-facteur="${i}" value="${etat.trafic.facteurs[i] ?? 1}" min="0" max="20" step="any" required><span>fois</span></label>`).join('')}
     </details>
     <div class="actions"><button class="action" data-aller="dimensionnement">Dimensionner le réseau</button></div>`,
 
@@ -189,9 +203,22 @@ export const PANNEAUX = {
     ])}
     ${saturees && equipes ? `<h3>Densifier</h3>
       <p>${etat.capacite ? 'Tous les sites saturés ont la seconde bande, et cela ne suffit pas. ' : ''}L'outil peut ajouter des sites là où le trafic refusé se concentre, jusqu'à faire disparaître la saturation.</p>
+      ${horizon()}
       <div class="actions">${bouton('densifierReseau', 'Ajouter des sites')}</div>` : ''}
-    ${etat.densification ? `<p>${etat.densification.apres - etat.densification.avant} sites ajoutés, ${etat.densification.apres} au total. ${etat.densification.saturees ? `Il reste ${etat.densification.saturees} cellules saturées.` : ''}</p>` : ''}
-    ${!saturees ? '<p>Le réseau écoule tout le trafic supposé à l\'heure chargée.</p>' : ''}
+    ${etat.densification ? `<p>${etat.densification.apres - etat.densification.avant} sites ajoutés, ${etat.densification.apres} au total. </p>${etat.densification.refuse > 1 ? `<p class="alerte">Il reste ${nb(etat.densification.refuse)} Mbit/s sans réponse à cet horizon. Des sites de plus créeraient surtout de l'interférence : prévoyez des petites cellules, un site mobile ou une bande supplémentaire.</p>` : ''}` : ''}
+    ${!saturees ? `<p>Le réseau écoule tout le trafic supposé à l'heure chargée. Pour garder de la marge, densifiez pour une année à venir.</p>${horizon()}<div class="actions">${bouton('densifierReseau', 'Densifier pour cet horizon', { second: true })}</div>` : ''}
+    <h3>Simuler un événement</h3>
+    <p class="note">Un Gamou, un match, un concert : une foule se rassemble et le trafic se concentre.</p>
+    ${champ('foule', 'personnes', 'Personnes', 'pers.', { min: 100, max: 3000000, pas: 1 })}
+    ${champ('foule', 'rayon', 'Rayon', 'm', { min: 100, max: 5000 })}
+    ${champ('foule', 'intensite', 'Usage par personne', 'fois', { min: 0.1, max: 50 })}
+    <div class="actions">${bouton('placerEvenement', etat.modeEvenement ? 'Cliquez le lieu sur la carte' : etat.evenement ? 'Déplacer' : 'Choisir le lieu', { second: true })}${etat.evenement ? bouton('retirerEvenement', 'Retirer', { second: true }) : ''}</div>
+    ${etat.evenement ? '<p>L\'événement est compté dans les charges affichées et dans la densification.</p>' : ''}
+    <h3>Tenir combien de temps ?</h3>
+    ${champ('energie', 'croissance', 'Croissance du trafic', '% par an', { min: 0, max: 200 })}
+    <div class="actions">${bouton('projeterReseau', 'Projeter sur 6 ans', { second: true })}</div>
+    ${etat.projection ? `<div id="projection"></div><p>${phraseProjection(etat.projection)}</p>` : ''}
+    <p class="note">19 % par an est la prévision d'Ericsson pour l'Afrique subsaharienne (juin 2025).</p>
     <p class="note">Un usager passe sur la bande haute quand le signal y suffit en intérieur. Les sites équipés portent un point jaune.</p>
     ${ficheSite()}`;
   },
@@ -225,6 +252,7 @@ export const PANNEAUX = {
     const p = etat.pci;
     return `
     <h2>Identités de cellule (PCI)</h2>
+    ${etat.sites.some((s) => s.existant && s.secteurs.every((c) => c.pci !== null)) ? '<p class="alerte">Les PCI des sites en service sont conservés.</p>' : ''}
     <p>Il y a 504 PCI. Deux voisines ne doivent pas partager le même, ni si possible le même reste modulo 3 ou 30, sinon leurs signaux de synchronisation et de référence se superposent.</p>
     <div class="actions">${bouton('planPci', p ? 'Refaire le plan' : 'Établir le plan PCI')}</div>
     ${p ? `${tableau(['', 'Séquentiel', 'Optimisé'], [
@@ -235,6 +263,34 @@ export const PANNEAUX = {
     ])}
     <p>Les conflits sont donnés en part du recouvrement entre cellules. ${p.groupes} groupes utilisés sur 168. ${p.echecs ? `${p.echecs} sites n'ont pas trouvé de groupe libre.` : ''}</p>
     ${tableau(['Site', 'Secteur 1', 'Secteur 2', 'Secteur 3'], etat.sites.filter((s) => !s.enPanne).map((s) => [`<button class="lien" data-voir="${s.id}">${nomSite(s)}</button>`, ...[0, 1, 2].map((k) => s.secteurs[k]?.pci ?? '')]))}` : ''}`;
+  },
+
+  infra: () => {
+    if (!etat.ind) return `<h2>Énergie et liaisons</h2>${sansReseau}`;
+    const e = consommation(etat.sites.filter((s) => !s.enPanne), etat.pred, etat.trafic, etat.energie);
+    const l = etat.liaisons;
+    return `
+    <h2>Énergie et liaisons</h2>
+    ${phare(nb(e.kWhAn / 1000), `MWh par an, soit ${nb(e.coutAn)} millions de FCFA d'électricité`)}
+    ${tableau(['Indicateur', 'Valeur'], [
+      ["Puissance moyenne d'un site, heure chargée", `${nb(e.puissanceMoyenne)} W`],
+      [`Batterie d'un site, au plus`, `${nb(e.batterieMax, 1)} kWh`],
+      ['Batteries, réseau entier', `${nb(e.batterieTotale)} kWh`],
+    ])}
+    ${champ('energie', 'autonomie', 'Autonomie visée', 'heures', { min: 0.5, max: 72 })}
+    ${champ('energie', 'tarif', "Prix de l'électricité", 'FCFA/kWh', { min: 1, max: 2000 })}
+    <p class="note">Équipements radio seuls, sans climatisation (modèle du projet EARTH). Batteries déchargées à 80 %. Le prix du kWh est à remplacer par votre contrat ; ce coût fait partie de l'exploitation comptée dans le Bilan.</p>
+    <h3>Faisceaux hertziens</h3>
+    <p>L'outil relie tous les sites à un point de collecte par un réseau court, en évitant les liaisons masquées par le relief et les chaînes trop longues.</p>
+    <p>Point de collecte : ${etat.collecte ? `<b>${nomSite(etat.collecte)}</b>` : 'site le plus central'}. Pour en changer, ouvrez la fiche d'un site.</p>
+    <div class="actions">${bouton('relier', l ? 'Refaire les liaisons' : 'Tracer les liaisons')}${l ? bouton('retirerLiaisons', 'Masquer', { second: true }) : ''}</div>
+    ${l ? `${tableau(['Liaisons', 'Valeur'], [
+      ['Nombre', l.liens.length], ['Longueur totale', `${nb(l.longueur / 1000, 1)} km`], ['Masquées par le relief', l.masquees],
+      ['Sauts au plus', l.sautsMax], ['Trafic au point de collecte', `${nb(l.total / 1000, 2)} Gbit/s`]])}
+      <h3>Liaisons les plus chargées</h3>
+      ${tableau(['De', 'Vers', 'Longueur', 'Débit'], [...l.liens].sort((a, b) => b.mbps - a.mbps).slice(0, 6).map((x) => [nomSite(x.de), nomSite(x.vers), `${nb(x.longueur)} m`, `${nb(x.mbps)} Mbit/s`]))}
+      <p>${l.liens.some((x) => x.mbps > 1000) ? `${l.liens.filter((x) => x.mbps > 1000).length} liaisons dépassent 1 Gbit/s : ce sont les premières à passer en fibre.` : 'Aucune liaison ne dépasse 1 Gbit/s.'}</p>
+      <p class="note">Dégagement vérifié à 15 GHz sur le relief seul. Les immeubles sont à contrôler sur place.</p>` : ''}`;
   },
 
   mesures: () => {
