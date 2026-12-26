@@ -2,11 +2,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { creerDakar } from '../donnees/territoire-dakar.js';
 import { reseauHexagonal } from '../src/moteur/geo.js';
-import { dimensionner, seuilPlanification, traficHeureChargee } from '../src/moteur/bilan.js';
-import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { demandeParMaille, dimensionner, seuilPlanification, traficHeureChargee } from '../src/moteur/bilan.js';
+import { consommation, planifierLiaisons, siteCentral, traficParSite } from '../src/moteur/infra.js';
+import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { indicateurs, predire } from '../src/moteur/couverture.js';
 import { couvertureCandidats, placementRegulier, placerSites, reglerAntennes } from '../src/moteur/placement.js';
-import { ajouterCapacite, compterSaturees, densifier, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
+import { ajouterCapacite, compterSaturees, densifier, predireReseau, projeter, sitesCritiques } from '../src/moteur/reseau.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
 import { couts } from '../src/moteur/export.js';
 
@@ -81,6 +82,32 @@ const seuil = seuilPlanification(radio);
   const [d, temps] = await chrono(() => densifier(t, p.sites, radio, couche2, demande));
   R.complet.etapes.push(etape('Densification', d.sites));
   R.complet.trajet = d.etapes; R.complet.temps = temps;
+  // 2 bis. Ce que devient ce réseau : croissance, événement, MIMO, énergie, liaisons.
+  const base = structuredClone(d.sites);
+  const eval2 = (liste, r = radio, dem = demande) => { const pr = predireReseau(t, liste, r, couche2, dem); return { saturees: compterSaturees(pr), median: indicateurs(t, pr, seuil).debitMedian, pred: pr }; };
+  const g = energieParDefaut().croissance;
+  R.croissance = await projeter(t, base, radio, couche2, demande, g);
+  R.croissance2x2 = await projeter(t, base, { ...radio, flux: 2 }, couche2, demande, g);
+  const k3 = (1 + g / 100) ** 3;
+  const h3 = await densifier(t, structuredClone(p.sites), radio, couche2, demande.map((v) => v * k3));
+  R.horizon3 = { sites: h3.sites.length, saturees: h3.etapes.at(-1).saturees, refuse: h3.etapes.at(-1).refuse, demande: total * k3 };
+  const [ex, ey] = t.projection.versXY(-17.4615, 14.7466); // lieu fictif, au nord de la ville
+  const foule = demandeParMaille(t, trafic, { evenement: { x: ex, y: ey, rayon: 300, personnes: 60000, intensite: 3 } });
+  const avecFoule = eval2(base, radio, foule);
+  const renfort = await densifier(t, base, radio, couche2, foule);
+  R.evenement = { saturees: avecFoule.saturees, chargeMax: Math.max(...avecFoule.pred.charge, ...avecFoule.pred.haute.charge), ajoutMbps: foule.reduce((a, b) => a + b, 0) - total, sites: renfort.sites.length - base.length, reste: renfort.etapes.at(-1).saturees, refuse: renfort.etapes[0].refuse, refuseApres: renfort.etapes.at(-1).refuse };
+  const facteurs = t.zones.map((z) => (z.nom === 'Plateau' ? 3 : 1));
+  R.jour = { saturees: eval2(base, radio, demandeParMaille(t, { ...trafic, facteurs })).saturees };
+  R.mimo = [1, 2, 4].map((flux) => { const e = eval2(p.sites, { ...radio, flux }); return { flux, sites: p.sites.length, saturees: e.saturees, median: e.median }; });
+  R.energie = [['100 sites, une bande', p.sites.map((s) => ({ ...s, couche2: false }))], ['100 sites, deux bandes', p.sites], ['158 sites', base]].map(([nom, liste]) => {
+    const c = consommation(liste, eval2(liste).pred, trafic, energieParDefaut());
+    return { nom, mwh: c.kWhAn / 1000, watts: c.puissanceMoyenne, batterieMax: c.batterieMax, batterieTotale: c.batterieTotale };
+  });
+  const l = planifierLiaisons(t, base, siteCentral(base), traficParSite(base, eval2(base).pred, demande));
+  R.liaisons = { nombre: l.liens.length, km: l.longueur / 1000, sauts: l.sautsMax, masquees: l.masquees, max: Math.max(...l.liens.map((x) => x.mbps)), longueurMax: Math.max(...l.liens.map((x) => x.longueur)) };
+  const court = planifierLiaisons(t, base, siteCentral(base), traficParSite(base, eval2(base).pred, demande), { compromis: 0 });
+  R.liaisonsCourtes = { km: court.longueur / 1000, sauts: court.sautsMax };
+  for (const cle of ['croissance', 'croissance2x2', 'horizon3', 'evenement', 'jour', 'mimo', 'energie', 'liaisons', 'liaisonsCourtes']) console.log(cle, JSON.stringify(R[cle]));
   R.complet.critiques = sitesCritiques(t, d.sites, radio, seuil).sites.slice(0, 5).map((c) => ({ id: c.site.id, perdue: c.perdue }));
   R.complet.critiquesAvant = sitesCritiques(t, p.sites, radio, seuil).sites.slice(0, 5).map((c) => ({ id: c.site.id, perdue: c.perdue }));
 }

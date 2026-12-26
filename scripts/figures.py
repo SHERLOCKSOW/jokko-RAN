@@ -61,3 +61,12 @@ ax.axvline(ref, color="#14233b", lw=1.2)
 ax.set_yticks(range(len(reste)), [q["nom"] for q in reste])
 ax.set(xlabel=f"Nombre de sites (référence : {ref})", xlim=(40, 142))
 garder(fig, "sensibilite")
+
+fig, ax = plt.subplots(figsize=(6.4, 2.9))
+for cle, c, l in [("croissance", BLEU, "Un flux"), ("croissance2x2", OCRE, "MIMO 2 x 2")]:
+    e = R[cle]
+    ax.plot([q["annee"] for q in e], [100 * q["saturees"] / q["cellules"] for q in e], color=c, lw=2, marker="o", ms=4, label=l)
+ax.set(xlabel="Années", ylabel="Cellules saturées (%)", ylim=(0, 60))
+ax.grid(axis="y", color="#dde5ec")
+ax.legend(frameon=False, loc="upper left")
+garder(fig, "croissance")
