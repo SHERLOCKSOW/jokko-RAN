@@ -18,6 +18,7 @@
 \titleformat{\subsection}{\sffamily\bfseries\large\color{nuit}}{\thesubsection}{0.6em}{}
 \captionsetup{font=small,labelfont=bf}
 \setlist{itemsep=2pt,topsep=4pt}
+\newcommand{\mbps}{\,Mbit/s}
 \graphicspath{{figures/}}
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\small\sffamily Jokko RAN}\fancyhead[R]{\small\sffamily\nouppercase{\leftmark}}
@@ -63,7 +64,7 @@ Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec
 \item En ajoutant la bande de 1800~MHz puis des sites là où le trafic déborde, l'outil arrive à 158 sites et aucune cellule saturée.
 \item Le plan de PCI ne contient ni collision ni confusion sur les trois bandes étudiées.
 \end{itemize}
-Quarante-deux tests automatiques contrôlent le moteur de calcul. Les prédictions n'ont pas encore été comparées à des mesures de terrain. L'outil sait exploiter un relevé, et la campagne est la prochaine étape.
+Cinquante et un tests automatiques contrôlent le moteur, et un second programme écrit séparément retrouve les mêmes résultats. L'étude va jusqu'à la croissance du trafic, aux événements, à l'énergie et aux liaisons de transmission. Les prédictions n'ont pas encore été comparées à des mesures de terrain. L'outil sait exploiter un relevé, et la campagne est la prochaine étape.
 
 \renewcommand{\contentsname}{Table des matières}
 \tableofcontents
@@ -83,7 +84,7 @@ Un opérateur mobile qui étend son réseau doit répondre à cinq questions, da
 Une erreur à ce stade se paie longtemps : un pylône mal placé ne se déplace pas.
 
 \section{Le marché sénégalais}
-Fin 2025, le Sénégal comptait 23,9~millions d'abonnés mobiles. Orange détenait 57,0~\% du marché, Yas 23,5~\% et Expresso 14,1~\%~\cite{artp25}. La consommation moyenne était de 4,3~Go par utilisateur et par mois au premier trimestre 2025~\cite{osiris}. La 4G atteint 97~\% de la population selon la GSMA~\cite{gsma}. L'enjeu n'est donc plus seulement de couvrir. Il est d'absorber un trafic qui augmente, en particulier à Dakar.
+Fin 2025, le Sénégal comptait 23,9~millions d'abonnés mobiles. Orange détenait 57,0~\% du marché, Yas 23,5~\% et Expresso 14,1~\%~\cite{artp25}. La consommation moyenne était de 4,3~Go par utilisateur et par mois au premier trimestre 2025~\cite{osiris}. La 4G atteint 97~\% de la population selon la GSMA~\cite{gsma}. La qualité reste pourtant en question : lors de la campagne nationale menée par l'ARTP de novembre 2024 à mars 2025, Yas et Expresso n'ont pas atteint les seuils fixés pour le service de données~\cite{artpqos}. L'enjeu n'est donc plus seulement de couvrir. Il est d'absorber un trafic qui augmente, en particulier à Dakar.
 
 \section{Les outils existants}
 \begin{table}[H]\centering\small
@@ -112,6 +113,9 @@ Ingénieur optimisation & Refaire un plan de PCI & PCI\\
 Ingénieur terrain & Vérifier un profil entre un site et un point & Fiche de site\\
 Ingénieur mesures & Recaler le modèle sur un relevé & Mesures\\
 Direction technique & Comparer des scénarios et leur coût & Bilan\\
+Direction technique & Savoir combien de temps un réseau tiendra & Capacité\\
+Exploitation & Préparer un événement, dimensionner les batteries & Capacité, Énergie\\
+Transmission & Relier les sites au point de collecte & Énergie et liaisons\\
 \bottomrule\end{tabularx}\end{table}
 Exigences non fonctionnelles : fonctionner sans installation, rester utilisable sans connexion pendant une démonstration, répondre en quelques secondes, et montrer d'où vient chaque donnée.
 
@@ -151,12 +155,12 @@ La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface co
 \node[boite,below=22mm of et,minimum width=33mm] (geo) {\texttt{geo}, \texttt{relief}\\maillage, terrain};
 \node[boite,right=of geo,minimum width=33mm] (pro) {\texttt{propagation}, \texttt{bilan}\\modèles, liaison};
 \node[boite,right=of pro,minimum width=33mm] (cou) {\texttt{couverture}\\RSRP, SINR, charge};
-\node[boite,below=of geo,minimum width=33mm] (pla) {\texttt{placement}, \texttt{reseau}\\sites, capacité};
+\node[boite,below=of geo,minimum width=33mm] (pla) {\texttt{placement}, \texttt{reseau},\\\texttt{infra}};
 \node[boite,right=of pla,minimum width=33mm] (pci) {\texttt{pci}\\graphe, coloration};
 \node[boite,right=of pci,minimum width=33mm] (io) {\texttt{import}, \texttt{export},\\\texttt{calibration}};
 \node[draw=bleu,thick,fit=(geo)(cou)(pla)(io),inner sep=7pt,label={[font=\sffamily\bfseries\small,text=bleu,xshift=-40mm]above:Moteur de calcul}] (mo) {};
 \node[or,below=9mm of pla,minimum width=33mm] (do) {Données embarquées\\ANSD, ANAT, OCHA};
-\node[or,right=of do,minimum width=33mm] (te) {42 tests};
+\node[or,right=of do,minimum width=33mm] (te) {51 tests};
 \node[or,right=of te,minimum width=33mm] (sc) {Scénarios du rapport};
 \draw[fl] (ui.south)--node[mot,pos=0.35]{appels de fonctions}(mo.north -| ui.south);
 \draw[fl] (do)--(do |- mo.south); \draw[fl] (te)--(te |- mo.south); \draw[fl] (sc)--(sc |- mo.south);
@@ -246,6 +250,11 @@ Le lien descendant limite la portée. Une perte de 122,8~dB correspond à un ray
 \section{Débit et charge des cellules}
 Le débit suit la formule de Shannon atténuée du 3GPP~\cite{tr36942} : $\eta = 0{,}6\log_2(1+\mathrm{SINR})$, avec un plafond de 4,4~bit/s/Hz.
 
+\paragraph{MIMO.} Par défaut l'outil suppose un seul flux, ce qui est prudent. L'option $2\times2$ ou $4\times4$ partage la puissance entre $r$ flux et retient le nombre de flux le plus favorable, avec un rendement de 0,8 par flux pour tenir compte de la corrélation des antennes :
+\begin{equation}
+\eta_{\mathrm{MIMO}} = \max\left(\eta(\mathrm{SINR}),\; \max_{r\ge2}\; 0{,}8\,r\;\eta(\mathrm{SINR}/r)\right).
+\end{equation}
+
 Le SINR dépend de la charge des voisines, et la charge dépend du SINR. En notant $\rho_i$ la charge de la cellule $i$, $D_u$ la demande de la maille $u$ et $B$ la bande utile :
 \begin{equation}
 \rho_i = \sum_{u\in\mathcal{U}_i}\frac{D_u}{B\;\eta\!\left(\dfrac{P_{iu}}{N+\sum_{j\neq i}\rho_j P_{ju}}\right)} .\label{eq:charge}
@@ -315,7 +324,7 @@ Une recherche locale essaie de tourner chaque secteur (30, 15, puis 10 degrés) 
 Un site saturé reçoit une bande haute. Un usager y passe dès que son RSRP suffit en intérieur, sinon il reste sur la bande basse. Les deux bandes ne s'interfèrent pas : l'équation~\eqref{eq:charge} est résolue pour chacune. Les sites sont équipés par lots, en commençant par les plus chargés, et tout est recalculé après chaque lot.
 
 \subsection{Densification}
-Si la saturation persiste, il faut des sites. Une cellule chargée à $\rho>1$ refuse la fraction $1-1/\rho$ de sa demande. Cet excédent, réparti sur ses mailles, forme une carte du trafic refusé. L'outil place un site là où l'excédent est le plus concentré dans un rayon de 450~m, à 250~m au moins d'un site existant. Il recalcule, puis recommence.
+Si la saturation persiste, il faut des sites. Une cellule chargée à $\rho>1$ refuse la fraction $1-1/\rho$ de sa demande. Cet excédent, réparti sur ses mailles, forme une carte du trafic refusé. L'outil place un site là où l'excédent est le plus concentré dans un rayon de 450~m, à 250~m au moins d'un site existant. Il recalcule, puis recommence. Trop de sites finissent par créer plus d'interférence que de capacité : l'outil rend donc le réseau qui refuse le moins de trafic, pas forcément le dernier essayé.
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[node distance=8mm]
@@ -349,6 +358,8 @@ Deux cellules sont voisines si l'une est reçue à moins de 6~dB de l'autre sur 
 \item \textbf{Choisir $N_1$.} C'est une coloration de graphe~\cite{bandh}, résolue avec l'heuristique DSATUR~\cite{brelaz}. Parmi les groupes permis, on évite les conflits modulo 30, puis on réutilise le plus loin possible.
 \end{enumerate}
 
+Un groupe $N_1$ ne porte que trois PCI. Un site de quatre à six secteurs occupe donc deux groupes, et le calcul se fait par bloc de trois secteurs. Les PCI des sites en service sont conservés et interdits à leurs voisins, car changer un PCI en exploitation interrompt la cellule.
+
 \ecran{ecran-pci.jpg}{Étape PCI sur le réseau final. Chaque couleur est un secteur ; les sites équipés de deux bandes portent un point jaune.}{fig:ecranpci}
 
 \section{Pannes et exposition}
@@ -359,6 +370,26 @@ Deux cellules sont voisines si l'une est reçue à moins de 6~dB de l'autre sur 
 r = \sqrt{\sum_b \frac{\mathrm{PIRE}_b}{4\pi\,S_b}},\qquad S_b = \begin{cases} f/200 & 400 \le f \le 2000~\text{MHz}\\ 10 & f > 2000~\text{MHz}\end{cases}\quad(\text{W/m}^2),
 \end{equation}
 avec les niveaux de référence de l'ICNIRP~\cite{icnirp}. On trouve 5,0~m à 800~MHz et 6,0~m avec les deux bandes.
+
+\section{Anticiper : croissance, événements, trafic de jour}
+\paragraph{Croissance.} Le trafic est multiplié chaque année par $1+g$ et les charges sont recalculées. La valeur par défaut, 19~\% par an, est la prévision d'Ericsson pour le trafic par smartphone en Afrique subsaharienne~\cite{ericsson}. La densification peut viser une année à venir.
+
+\paragraph{Événements.} Un Gamou, un match ou un concert rassemble une foule. L'outil ajoute $n$ personnes dans un rayon donné, avec un usage multiplié. L'ARTP mesure d'ailleurs la qualité de service pendant le Gamou de Tivaouane~\cite{gamou}, ce qui montre l'importance du sujet.
+
+\paragraph{Trafic de jour.} Un coefficient par zone déplace la demande, vers le Plateau aux heures de bureau par exemple, sans changer le total.
+
+\ecran{ecran-evenement.jpg}{Simulation d'un événement au nord de la ville. Le cercle jaune marque la foule.}{fig:evenement}
+
+\section{Énergie et transmission}
+\paragraph{Énergie.} Le modèle du projet EARTH~\cite{earth} donne la consommation d'une macrocellule. Chaque émetteur de 20~W consomme 130~W à vide, puis 4,7~W par watt émis :
+\begin{equation}
+P_{\text{site}} = \sum_{\text{secteurs, bandes}} 2\,(130 + 4{,}7\times 20\,\rho)\quad\text{watts}.
+\end{equation}
+La charge $\rho$ est celle du calcul de capacité. La batterie nécessaire pour $h$ heures vaut $P_{\text{site}}\,h/0{,}8$, avec une décharge de 80~\%.
+
+\paragraph{Faisceaux hertziens.} Les sites sont reliés à un point de collecte par un arbre. Le réseau le plus court possible forme des chaînes de 28 sauts, inexploitables : une panne au début couperait toute la chaîne. Nous utilisons donc un compromis entre longueur totale et nombre de sauts, de type Prim-Dijkstra~\cite{alpert}. Une liaison est dite dégagée si 60~\% de la première zone de Fresnel est libre à 15~GHz. L'outil additionne ensuite le trafic de chaque branche pour repérer les liaisons à passer en fibre.
+
+\ecran{ecran-infra.jpg}{Étape Énergie et liaisons. L'épaisseur d'un trait suit le débit de la liaison.}{fig:infra}
 
 \section{Calibration sur mesures}
 Un relevé de RSRP permet d'ajuster par moindres carrés les coefficients $a$ et $b$ de
@@ -374,7 +405,7 @@ Trois mesures sur quatre servent à l'ajustement. L'erreur est calculée sur le 
 
 \chapter{Validation}
 \section{Tests automatiques}
-Les 42 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site n'est mis en ligne que s'ils réussissent.
+Les 51 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site n'est mis en ligne que s'ils réussissent.
 
 \begin{table}[H]\centering\small
 \caption{Principaux contrôles}\label{tab:tests}
@@ -395,9 +426,32 @@ Pannes & La perte annoncée est celle obtenue en retirant vraiment le site\\
 PCI & Ni collision ni confusion ; les défauts placés exprès sont détectés\\
 Calibration & Des coefficients connus sont retrouvés malgré un masque de 5~dB\\
 Imports et exports & Un réseau exporté puis réimporté est identique\\
+Énergie & 780~W à vide et 1\,344~W à pleine charge pour six émetteurs\\
+Liaisons & Arbre complet, trafic conservé jusqu'au point de collecte\\
 \bottomrule\end{tabularx}\end{table}
 
 L'interface a aussi été parcourue de bout en bout par un script de navigateur : toutes les étapes, les imports, les exports et les messages d'erreur. Le relief en ligne et la recherche de pylônes ont été testés avec des réponses simulées.
+
+\section{Contrôle par un second programme}
+Des tests écrits avec le code peuvent partager ses erreurs. Nous avons donc réécrit la chaîne de calcul en Python, à partir des normes et sans reprendre le code de l'outil : propagation, relief, antennes, SINR et charges des deux bandes. Le réseau comparé compte 100 sites, dont 79 à deux bandes.
+
+\begin{table}[H]\centering\small
+\caption{Écart entre les deux programmes sur les 8\,201 mailles}
+\begin{tabular}{lr}
+\toprule Grandeur & Écart maximal\\ \midrule
+RSRP & moins de 0,0001 dB\\ Bande utilisée & aucun\\ SINR & 0,03 dB\\ Charge des cellules & 0,05 point\\ \bottomrule
+\end{tabular}\end{table}
+Les écarts restants viennent du critère d'arrêt des itérations. Ce contrôle prouve que les formules sont bien programmées. Il ne prouve pas qu'elles décrivent Dakar : seules des mesures peuvent le faire.
+
+\section{Défauts trouvés à la relecture}
+Une relecture sur des cas limites a révélé quatre défauts, corrigés depuis et couverts par des tests :
+\begin{itemize}
+\item les sites importés de plus de trois secteurs recevaient deux fois le même PCI ;
+\item un fichier de projet modifié à la main pouvait injecter du code dans la page ;
+\item au-delà de 256 zones, la population était mal répartie ;
+\item sur une région entière, le nombre d'emplacements candidats bloquait le navigateur.
+\end{itemize}
+Aucun ne touchait les résultats de Dakar présentés ici.
 
 \section{Hypothèses des scénarios}
 \begin{table}[H]\centering\small
@@ -492,6 +546,40 @@ Recouvrement en conflit mod 30 (\%) & 1,8 & 0,0 & 1,1 & 0,0 & 1,5 & 0,0\\
 \bottomrule\end{tabular}\end{table}
 Tant qu'il y a moins de sites que de groupes, un plan séquentiel évite les collisions. Au-delà de 168 sites, il faut réutiliser des groupes et l'optimisation devient nécessaire. Elle divise aussi par deux environ le recouvrement modulo~3.
 
+\section{Et demain ?}
+\subsection{Croissance du trafic}
+Le réseau de 158 sites est dimensionné au plus juste. Avec 19~\% de trafic en plus par an, des cellules saturent dès la première année, et la moitié au bout de six ans (figure~\ref{fig:croissance}).
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.84\linewidth]{croissance.pdf}
+\caption{Saturation du réseau de 158 sites si rien n'est ajouté}\label{fig:croissance}
+\end{figure}
+
+Le MIMO $2\times2$ améliore le débit de ceux qui ont un bon signal. Il aide peu les bords de cellule, qui causent la saturation : l'écart entre les deux courbes reste faible. Sur le réseau de 100 sites à deux bandes, il fait passer le débit médian de 28,6 à 37,5~Mbit/s, mais seulement de 91 à 79 cellules saturées.
+
+Pour tenir trois ans, l'outil monte à 271 sites et refuse encore 1,3~\% du trafic. Au-delà, ajouter des sites crée plus d'interférence que de capacité. \textbf{Avec 30~MHz de spectre, la densification a donc une limite}, et la réponse suivante est une bande supplémentaire, des petites cellules ou la 5G.
+
+\subsection{Un événement de 60\,000 personnes}
+Une foule fictive de 60\,000 personnes dans un rayon de 300~m, au nord de la ville, consomme trois fois plus que la normale. Elle ajoute 651~Mbit/s et ne sature que six cellules, mais très fortement : 625~Mbit/s restent sans réponse. Huit sites de plus n'en récupèrent que 93. Des macrocellules ne conviennent pas à une foule aussi dense. Il faut des petites cellules ou des stations mobiles installées pour l'occasion.
+
+\subsection{Trafic de jour}
+Si les usagers du Plateau triplent leur part aux heures de bureau, 63 cellules saturent, à trafic total égal. Un réseau planifié sur la seule population résidente manque donc le centre-ville.
+
+\subsection{Énergie}
+\begin{table}[H]\centering\small
+\caption{Consommation des équipements radio et batteries pour quatre heures d'autonomie}
+\begin{tabular}{lrrr}
+\toprule & 100 sites, une bande & 100 sites, deux bandes & 158 sites\\ \midrule
+Énergie (MWh par an) & 918 & 1\,480 & 2\,233\\
+Puissance moyenne d'un site (W) & 1\,229 & 1\,887 & 1\,719\\
+Batterie du site le plus gourmand (kWh) & 6,7 & 13,4 & 10,8\\
+Batteries du réseau (kWh) & 615 & 943 & 1\,358\\
+\bottomrule\end{tabular}\end{table}
+L'essentiel de la consommation vient des équipements allumés, pas du trafic : un émetteur à vide consomme déjà 58~\% de sa puissance maximale. Éteindre la bande haute la nuit serait la première économie à étudier.
+
+\subsection{Transmission}
+Relier les 158 sites demande 157 liaisons et 166~km, avec 6 sauts au plus. Le réseau le plus court ferait 92~km, mais 28 sauts. Aucune liaison n'est masquée par le relief et la plus chargée transporte 725~Mbit/s.
+
 \section{Effet du relief}
 Nous avons placé 82 sites sans tenir compte du relief, puis évalué le même réseau avec le terrain. La population couverte ne change presque pas : 95,19~\% contre 95,17~\%. La perte dépasse 3~dB sur 1,4~\% des mailles seulement, mais elle atteint 21~dB derrière les Mamelles, et 2\,600 habitants passent sous le seuil. À Dakar, le relief est donc un problème local. Il faut le regarder site par site avec l'outil de profil. Dans une ville plus accidentée, la conclusion serait différente.
 
@@ -506,11 +594,11 @@ Nous partons d'un réseau \textbf{fictif} de 40 sites en motif régulier, qui co
 La pénétration des bâtiments pèse le plus : 52 sites à 10~dB, 131 à 20~dB. Aucune optimisation ne compense une erreur de 5~dB sur cette valeur. Le choix du modèle compte aussi, avec 62 sites pour Okumura-Hata. C'est la raison d'être de l'étape Mesures : quelques heures de relevé réduisent plus l'incertitude qu'un algorithme plus fin.
 
 \section{Temps de calcul}
-Sur un cœur de processeur, le placement prend moins d'une seconde, le plan de PCI moins de 0,3~seconde, le réglage des antennes de 2 à 8~secondes et la densification 16~secondes.
+Sur un cœur de processeur, le placement prend moins d'une seconde, le plan de PCI moins de 0,3~seconde, le réglage des antennes de 2 à 8~secondes et la densification une quinzaine de secondes.
 
 \chapter{Guide d'utilisation}
 \section{Lancer l'outil}
-Il suffit d'ouvrir l'adresse du site. En local, un serveur de fichiers suffit :
+Il suffit d'ouvrir l'adresse du site. Après une première visite, l'application s'ouvre aussi sans connexion et peut être installée sur un téléphone. En local, un serveur de fichiers suffit :
 \begin{verbatim}
 git clone https://github.com/SHERLOCKSOW/jokko-ran.git
 cd jokko-ran && python3 -m http.server 8080
@@ -537,6 +625,9 @@ Le travail est enregistré dans le navigateur et repris à l'ouverture suivante.
 
 \section{Cas 3 : préparer une panne ou une visite}
 Dans \textbf{Qualité}, la liste des sites critiques donne la population qui perdrait le service. Un clic ouvre la fiche du site : on peut y simuler la panne, modifier les antennes, lire le périmètre de sécurité et tracer un profil de terrain vers un point de la carte. Chaque modification peut être annulée.
+
+\section{Cas 4 : préparer l'avenir}
+Dans \textbf{Capacité}, entrer la croissance attendue et projeter sur six ans. Si des cellules saturent trop tôt, choisir une année et densifier pour cet horizon. Pour un événement, saisir le nombre de personnes, choisir le lieu sur la carte et lire les cellules saturées. Dans \textbf{Énergie et liaisons}, régler l'autonomie visée, choisir le point de collecte depuis la fiche d'un site, puis tracer les liaisons.
 
 \section{Exports}
 \begin{table}[H]\centering\small
@@ -567,10 +658,11 @@ L'import dans Atoll n'a pas été testé, faute de licence.
 \begin{itemize}
 \item Aucune mesure de terrain n'a été faite. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
 \item Les bâtiments ne sont pas modélisés un par un.
-\item La population est uniforme sur la partie bâtie de chaque arrondissement. Les déplacements de la journée, vers le Plateau par exemple, ne sont pas représentés.
+\item La population est uniforme sur la partie bâtie de chaque arrondissement. Le trafic de jour repose sur des coefficients saisis à la main, pas sur des déplacements mesurés.
 \item La base de l'ANAT est au 1/200\,000 et date d'avant 2015. L'ancien aéroport y figure comme zone inhabitée.
 \item Les emplacements sont théoriques : ni la disponibilité des terrains ni l'accord des riverains ne sont pris en compte.
-\item La transmission entre les sites et le cœur de réseau n'est pas dimensionnée.
+\item Les liaisons de transmission sont vérifiées sur le relief seul. Un immeuble peut les couper.
+\item La consommation électrique ne compte pas la climatisation.
 \item Les coûts par défaut sont des ordres de grandeur, pas des devis.
 \end{itemize}
 
@@ -579,12 +671,14 @@ L'import dans Atoll n'a pas été testé, faute de licence.
 \item Mesurer le RSRP à Dakar sur deux ou trois sites et calibrer le modèle. Le protocole est rédigé dans le dossier \texttt{docs} du dépôt.
 \item Comparer un scénario avec Atoll, à hypothèses égales.
 \item Affiner la population avec les limites des communes et des données de bâti.
-\item Dimensionner les liaisons de transmission à partir des profils de terrain déjà calculés.
+\item Ajouter des petites cellules, que la simulation d'événements montre nécessaires.
 \item Étendre le moteur à la 5G, dont le modèle de propagation est déjà en place.
 \end{enumerate}
 
 \chapter*{Conclusion}\addcontentsline{toc}{chapter}{Conclusion}\markboth{Conclusion}{}
 Jokko RAN couvre la chaîne de planification radio LTE demandée, de la zone d'étude au plan de PCI, dans un navigateur et avec des données ouvertes. Trois points le distinguent d'un simple calculateur : un placement automatique dont la qualité est encadrée par la théorie, une boucle qui fait disparaître la saturation en ajoutant une bande puis des sites, et un plan de PCI obtenu par coloration de graphe.
+
+Le prolongement vers la croissance, les événements, l'énergie et la transmission en fait un outil d'avant-projet complet.
 
 Le principal enseignement pour Dakar est que la couverture n'est plus la contrainte. À 800~MHz, moins de cent sites couvrent la population. C'est le trafic qui décide du réseau, et la perte de pénétration des bâtiments qui décide de la fiabilité du plan. La mesurer est la priorité.
 
@@ -595,6 +689,9 @@ JavaScript, Leaflet, Node.js, Python (Matplotlib, Shapely, SciPy), \LaTeX{}, Git
 \bibitem{artp25} ARTP, chiffres au 31 décembre 2025, repris par OSIRIS, « Téléphonie », \url{https://osiris.sn/telephonie-26.html}.
 \bibitem{osiris} OSIRIS, « Téléphonie et Internet au Sénégal : YAS et PROMOBILE secouent un marché longtemps dominé par ORANGE », 6 juillet 2025, d'après l'ARTP.
 \bibitem{gsma} GSMA, \emph{Driving digital transformation of the economy in Senegal}, 2026.
+\bibitem{artpqos} OSIRIS, « Couverture et la QoS Voix, Données et SMS (2G, 3G, 4G) au Sénégal : les résultats de la campagne de mesure de l'ARTP », 1\ier{} juillet 2025.
+\bibitem{gamou} ARTP, \emph{Rapport de synthèse de mesures de la qualité de service, Gamou de Tivaouane}, septembre 2025.
+\bibitem{ericsson} Ericsson, \emph{Mobility Report}, juin 2025, repris par OSIRIS.
 \bibitem{sonatel} OSIRIS, « Télécoms : le Sénégal franchit la barre record de 128~\% de taux de pénétration », d'après le rapport annuel 2025 de Sonatel.
 \bibitem{opwatch} Operator Watch, « Senegal Mobile Users Are Just Starting to Move from 2G/3G to 4G LTE », 1\ier{} février 2021.
 \bibitem{atoll} Forsk, \emph{Atoll, RF Planning and Optimisation Software}, brochures commerciales, versions 3.1 à 3.3.
@@ -612,6 +709,8 @@ JavaScript, Leaflet, Node.js, Python (Matplotlib, Shapely, SciPy), \LaTeX{}, Git
 \bibitem{p526} UIT-R, Recommandation P.526, \emph{Propagation par diffraction}.
 \bibitem{jakes} W. C. Jakes, \emph{Microwave Mobile Communications}, Wiley, 1974.
 \bibitem{icnirp} ICNIRP, « Guidelines for limiting exposure to electromagnetic fields (100 kHz to 300 GHz) », \emph{Health Physics}, 118(5), 2020.
+\bibitem{earth} G. Auer et al., « How much energy is needed to run a wireless network? », dans \emph{Green Radio Communication Networks}, Cambridge University Press, 2012.
+\bibitem{alpert} C. Alpert et al., « Prim-Dijkstra tradeoffs for improved performance-driven routing tree design », \emph{IEEE Trans. CAD}, 14(7), 1995.
 \bibitem{yates} R. D. Yates, « A framework for uplink power control in cellular radio systems », \emph{IEEE J. Selected Areas in Communications}, 13(7), 1995.
 \bibitem{siomina} I. Siomina et D. Yuan, « Analysis of cell load coupling for LTE network planning and optimization », \emph{IEEE Trans. Wireless Communications}, 11(6), 2012.
 \bibitem{nemhauser} G. Nemhauser, L. Wolsey et M. Fisher, « An analysis of approximations for maximizing submodular set functions I », \emph{Mathematical Programming}, 14, 1978.

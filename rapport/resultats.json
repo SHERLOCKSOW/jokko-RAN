@@ -224,9 +224,9 @@
     "groupes": 81
    },
    "temps": {
-    "placement": 0.779952441,
-    "reglage": 2.2643869479999994,
-    "pci": 0.028814026000000013
+    "placement": 0.9327345879999999,
+    "reglage": 2.378728155,
+    "pci": 0.043819174000000204
    }
   },
   {
@@ -571,9 +571,9 @@
     "groupes": 168
    },
    "temps": {
-    "placement": 0.8199678039999999,
-    "reglage": 5.587269745999998,
-    "pci": 0.08801458700000513
+    "placement": 0.8995655210000004,
+    "reglage": 5.893098481000004,
+    "pci": 0.10456645500000013
    }
   },
   {
@@ -995,9 +995,9 @@
     "groupes": 168
    },
    "temps": {
-    "placement": 0.8215606560000015,
-    "reglage": 7.757337726999991,
-    "pci": 0.21564252499998837
+    "placement": 0.8356488189999945,
+    "reglage": 8.114451835,
+    "pci": 0.21957603699999162
    }
   }
  ],
@@ -1083,86 +1083,106 @@
   "trajet": [
    {
     "sites": 100,
-    "saturees": 91
+    "saturees": 91,
+    "refuse": 313.60410682475504
    },
    {
     "sites": 108,
-    "saturees": 83
+    "saturees": 83,
+    "refuse": 266.39076155362375
    },
    {
     "sites": 115,
-    "saturees": 75
+    "saturees": 75,
+    "refuse": 179.63418500722472
    },
    {
     "sites": 122,
-    "saturees": 65
+    "saturees": 65,
+    "refuse": 132.86312841558836
    },
    {
     "sites": 128,
-    "saturees": 51
+    "saturees": 51,
+    "refuse": 85.51550545791545
    },
    {
     "sites": 133,
-    "saturees": 43
+    "saturees": 43,
+    "refuse": 66.04017029570036
    },
    {
     "sites": 137,
-    "saturees": 36
+    "saturees": 36,
+    "refuse": 46.38766766525899
    },
    {
     "sites": 140,
-    "saturees": 31
+    "saturees": 31,
+    "refuse": 34.47359620825949
    },
    {
     "sites": 143,
-    "saturees": 27
+    "saturees": 27,
+    "refuse": 26.192879629414403
    },
    {
     "sites": 146,
-    "saturees": 22
+    "saturees": 22,
+    "refuse": 17.036666983129113
    },
    {
     "sites": 148,
-    "saturees": 16
+    "saturees": 16,
+    "refuse": 11.01346374150887
    },
    {
     "sites": 150,
-    "saturees": 10
+    "saturees": 10,
+    "refuse": 6.583685393781496
    },
    {
     "sites": 151,
-    "saturees": 9
+    "saturees": 9,
+    "refuse": 5.390401885300924
    },
    {
     "sites": 152,
-    "saturees": 8
+    "saturees": 8,
+    "refuse": 2.7859058626454534
    },
    {
     "sites": 153,
-    "saturees": 7
+    "saturees": 7,
+    "refuse": 2.084634058758913
    },
    {
     "sites": 154,
-    "saturees": 6
+    "saturees": 6,
+    "refuse": 1.3370762248278536
    },
    {
     "sites": 155,
-    "saturees": 4
+    "saturees": 4,
+    "refuse": 2.061900729721059
    },
    {
     "sites": 156,
-    "saturees": 3
+    "saturees": 3,
+    "refuse": 0.8602007537971417
    },
    {
     "sites": 157,
-    "saturees": 2
+    "saturees": 2,
+    "refuse": 0.38321537647445425
    },
    {
     "sites": 158,
-    "saturees": 0
+    "saturees": 0,
+    "refuse": 0
    }
   ],
-  "temps": 15.763306356999994,
+  "temps": 15.641452621999983,
   "critiques": [
    {
     "id": 15,
@@ -1207,6 +1227,167 @@
     "perdue": 22842.81995323459
    }
   ]
+ },
+ "croissance": [
+  {
+   "annee": 0,
+   "facteur": 1,
+   "saturees": 0,
+   "cellules": 885
+  },
+  {
+   "annee": 1,
+   "facteur": 1.19,
+   "saturees": 49,
+   "cellules": 885
+  },
+  {
+   "annee": 2,
+   "facteur": 1.4161,
+   "saturees": 138,
+   "cellules": 885
+  },
+  {
+   "annee": 3,
+   "facteur": 1.6851589999999999,
+   "saturees": 231,
+   "cellules": 885
+  },
+  {
+   "annee": 4,
+   "facteur": 2.00533921,
+   "saturees": 322,
+   "cellules": 885
+  },
+  {
+   "annee": 5,
+   "facteur": 2.3863536598999993,
+   "saturees": 381,
+   "cellules": 885
+  },
+  {
+   "annee": 6,
+   "facteur": 2.839760855280999,
+   "saturees": 446,
+   "cellules": 885
+  }
+ ],
+ "croissance2x2": [
+  {
+   "annee": 0,
+   "facteur": 1,
+   "saturees": 0,
+   "cellules": 885
+  },
+  {
+   "annee": 1,
+   "facteur": 1.19,
+   "saturees": 34,
+   "cellules": 885
+  },
+  {
+   "annee": 2,
+   "facteur": 1.4161,
+   "saturees": 121,
+   "cellules": 885
+  },
+  {
+   "annee": 3,
+   "facteur": 1.6851589999999999,
+   "saturees": 197,
+   "cellules": 885
+  },
+  {
+   "annee": 4,
+   "facteur": 2.00533921,
+   "saturees": 296,
+   "cellules": 885
+  },
+  {
+   "annee": 5,
+   "facteur": 2.3863536598999993,
+   "saturees": 367,
+   "cellules": 885
+  },
+  {
+   "annee": 6,
+   "facteur": 2.839760855280999,
+   "saturees": 428,
+   "cellules": 885
+  }
+ ],
+ "horizon3": {
+  "sites": 271,
+  "saturees": 37,
+  "refuse": 102.83621336301367,
+  "demande": 7788.983181999039
+ },
+ "evenement": {
+  "saturees": 6,
+  "chargeMax": 22.73175900331706,
+  "ajoutMbps": 650.7619999999433,
+  "sites": 8,
+  "reste": 12,
+  "refuse": 625.1058364323898,
+  "refuseApres": 532.1402295893671
+ },
+ "jour": {
+  "saturees": 63
+ },
+ "mimo": [
+  {
+   "flux": 1,
+   "sites": 100,
+   "saturees": 91,
+   "median": 28.589092254638672
+  },
+  {
+   "flux": 2,
+   "sites": 100,
+   "saturees": 79,
+   "median": 37.46538543701172
+  },
+  {
+   "flux": 4,
+   "sites": 100,
+   "saturees": 56,
+   "median": 71.14189147949219
+  }
+ ],
+ "energie": [
+  {
+   "nom": "100 sites, une bande",
+   "mwh": 918.0990204241339,
+   "watts": 1229.1326880133977,
+   "batterieMax": 6.72,
+   "batterieTotale": 614.5663440066992
+  },
+  {
+   "nom": "100 sites, deux bandes",
+   "mwh": 1479.8473594171114,
+   "watts": 1886.7048804708497,
+   "batterieMax": 13.44,
+   "batterieTotale": 943.3524402354248
+  },
+  {
+   "nom": "158 sites",
+   "mwh": 2233.4076084470857,
+   "watts": 1718.7568007225138,
+   "batterieMax": 10.79947684854151,
+   "batterieTotale": 1357.8178725707864
+  }
+ ],
+ "liaisons": {
+  "nombre": 157,
+  "km": 166.4967387847831,
+  "sauts": 6,
+  "masquees": 0,
+  "max": 724.6138103882913,
+  "longueurMax": 4734.712240464039
+ },
+ "liaisonsCourtes": {
+  "km": 92.13571316628682,
+  "sauts": 28
  },
  "relief": {
   "sites": 82,
