@@ -1,12 +1,14 @@
 // Prédiction radio : RSRP, meilleur serveur, SINR, et charge couplée des cellules.
 import { affaiblissement } from './propagation.js';
+import { perteDiagramme } from './antenne.js';
 import { altitude, perteRelief } from './relief.js';
 import { bruitDbm, dB, efficacite, LIEN_DL, lienDescendant, lin, PART_UTILE_DL, phi, pireParRe } from './bilan.js';
 
 const DEG = 180 / Math.PI;
 
 // Diagramme sectoriel 3GPP TR 36.814, tableau A.2.1.1-2 (gain relatif, en dB).
-export function gainRelatif(azimutPixel, elevation, secteur) {
+export function gainRelatif(azimutPixel, elevation, secteur, diagramme = null) {
+  if (diagramme) return -perteDiagramme(diagramme, azimutPixel - secteur.azimut, elevation - secteur.tilt);
   let ecart = Math.abs(azimutPixel - secteur.azimut) % 360;
   if (ecart > 180) ecart = 360 - ecart;
   const horizontal = Math.min(12 * (ecart / 70) ** 2, 25);
@@ -29,7 +31,7 @@ const memoire = new WeakMap();
 
 export function geometrieSite(t, site, radio, portee = Infinity) {
   const cle = [site.x, site.y, site.hauteur, radio.modele, radio.frequence, radio.hauteurMobile,
-    radio.correction?.a, radio.correction?.b, t.version, t.n, t.pas, portee].join('|');
+    radio.correction?.a, radio.correction?.b, radio.diagramme?.nom, t.version, t.n, t.pas, portee].join('|');
   let parBande = memoire.get(site);
   if (!parBande) memoire.set(site, parBande = new Map());
   if (parBande.has(cle)) return parBande.get(cle);
@@ -49,7 +51,7 @@ export function geometrieSite(t, site, radio, portee = Infinity) {
     azimut[p] = (Math.atan2(dx, dy) * DEG + 360) % 360;
     elevation[p] = Math.atan2(ha - hb, Math.max(d, 1)) * DEG;
   }
-  const geo = { perte, azimut, elevation };
+  const geo = { perte, azimut, elevation, diagramme: radio.diagramme ?? null };
   if (parBande.size > 2) parBande.clear();
   parBande.set(cle, geo);
   return geo;
@@ -57,7 +59,7 @@ export function geometrieSite(t, site, radio, portee = Infinity) {
 
 export function rsrpSecteur(t, geo, secteur, pire, sortie = new Float32Array(t.n)) {
   for (let p = 0; p < t.n; p++) {
-    sortie[p] = pire - geo.perte[p] + gainRelatif(geo.azimut[p], geo.elevation[p], secteur);
+    sortie[p] = pire - geo.perte[p] + gainRelatif(geo.azimut[p], geo.elevation[p], secteur, geo.diagramme);
   }
   return sortie;
 }
@@ -70,7 +72,8 @@ export function listerCellules(sites) {
 // de ses usagers, qui dépend de la charge des voisines. L'application est monotone et
 // scalable au sens de Yates, donc l'itération converge vers un point fixe unique.
 // Une cellule qui dépasse 100 % est plafonnée pour l'interférence, sa demande reste affichée.
-function resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 }) {
+// `couleurs` : avec une réutilisation 3, seules les cellules de même couleur s'interfèrent.
+function resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0, couleurs = null }) {
   let charge = Float64Array.from({ length: nCell }, () => charge0);
   let brute = charge;
   let iterations = 0;
@@ -81,7 +84,8 @@ function resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande,
     for (let c = 0; c < nCell; c++) {
       const rx = rxMw[c], rho = charge[c];
       if (rho === 0) continue;
-      for (let p = 0; p < t.n; p++) interference[p] += rho * rx[p];
+      if (couleurs) for (let p = 0; p < t.n; p++) { if (couleurs[serveur[p]] === couleurs[c]) interference[p] += rho * rx[p]; }
+      else for (let p = 0; p < t.n; p++) interference[p] += rho * rx[p];
     }
     for (let p = 0; p < t.n; p++) interference[p] -= charge[serveur[p]] * utile[p];
   };
@@ -131,18 +135,45 @@ export function predire(t, sites, radio, { demande = null, charge0 = 0.7, seuil 
   const debit = new Float32Array(t.n);
   const proba = new Float32Array(t.n);
   if (nCell === 0) {
-    return { cellules, rsrp, serveur, sinr: sinr.fill(-20), debit, proba, charge: [], iterations: 0, rxMw };
+    return { cellules, rsrp, serveur, sinr: sinr.fill(-20), debit, proba, charge: [], iterations: 0, rxMw, sousBandes: [], auBord: null };
   }
   const largeurHz = radio.largeurBande * 1e6;
   const lien = lienDescendant(radio);
-  const r = resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 });
-  const seuilMoyen = radio.rsrpMin + radio.penetration;
-  for (let p = 0; p < t.n; p++) {
-    sinr[p] = dB(utile[p] / (bruit + Math.max(r.interference[p], 0)));
-    debit[p] = (efficacite(sinr[p], lien) * largeurHz * PART_UTILE_DL) / 1e6;
-    proba[p] = phi((rsrp[p] - seuilMoyen) / radio.sigma);
+  const commun = { t, lien, nCell, rxMw, serveur, utile, bruit, charge0 };
+  const couleurs = cellules.map(({ k }) => k % 3);
+  const sinrDe = (r, p) => dB(utile[p] / (bruit + Math.max(r.interference[p], 0)));
+
+  // Plan de fréquences. Chaque sous-bande est un problème indépendant : largeur, couleurs, mailles.
+  const schema = radio.schema ?? 'r1';
+  const sousBandes = [];
+  let auBord = null;
+  if (schema === 'r3') {
+    sousBandes.push({ largeurHz: largeurHz / 3, couleurs });
+  } else if (schema === 'ffr') {
+    // Réutilisation fractionnaire : les usagers proches partagent la moitié de la bande,
+    // ceux du bord ont un sixième de bande que les voisines n'utilisent pas.
+    const essai = resoudreCharges({ ...commun, demande, largeurHz, charge0 });
+    auBord = Uint8Array.from(utile, (_, p) => (sinrDe(essai, p) < (radio.seuilFfr ?? 3) ? 1 : 0));
+    sousBandes.push({ largeurHz: largeurHz / 2, couleurs: null, bord: 0 }, { largeurHz: largeurHz / 6, couleurs, bord: 1 });
+  } else sousBandes.push({ largeurHz, couleurs: null });
+
+  let iterations = 0;
+  for (const b of sousBandes) {
+    const part = demande && auBord ? demande.map((d, p) => (auBord[p] === b.bord ? d : 0)) : demande;
+    const r = resoudreCharges({ ...commun, demande: part, largeurHz: b.largeurHz, couleurs: b.couleurs });
+    b.charge = Array.from(r.brute);
+    iterations = Math.max(iterations, r.iterations);
+    for (let p = 0; p < t.n; p++) {
+      if (auBord && auBord[p] !== b.bord) continue;
+      sinr[p] = sinrDe(r, p);
+      debit[p] = (efficacite(sinr[p], lien) * b.largeurHz * PART_UTILE_DL) / 1e6;
+    }
   }
-  return { cellules, rsrp, serveur, sinr, debit, proba, charge: Array.from(r.brute), iterations: r.iterations, rxMw, seuil, lien };
+  const seuilMoyen = radio.rsrpMin + radio.penetration;
+  for (let p = 0; p < t.n; p++) proba[p] = phi((rsrp[p] - seuilMoyen) / radio.sigma);
+  // Une cellule est saturée dès que l'une de ses sous-bandes l'est.
+  const charge = cellules.map((_, c) => Math.max(...sousBandes.map((b) => b.charge[c])));
+  return { cellules, rsrp, serveur, sinr, debit, proba, charge, iterations, rxMw, seuil, lien, sousBandes, auBord };
 }
 
 export function indicateurs(t, pred, seuil) {

@@ -1,7 +1,8 @@
 // Coûts et formats d'échange.
 import { lireZones } from './geo.js';
 import { MODELES } from './propagation.js';
-import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from './parametres.js';
+import { lireDiagramme } from './antenne.js';
+import { SCHEMAS, couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from './parametres.js';
 
 // Les sites existants n'entrent que dans l'exploitation, pas dans l'investissement.
 export function couts(sites, populationCouverte, c) {
@@ -32,6 +33,15 @@ export function versGeoJson(t, sites) {
       properties: { site: s.nom ?? s.id, hauteur: s.hauteur, secteurs: s.secteurs.map((c) => ({ ...c })) },
     })),
   };
+}
+
+// Table des voisines, de la plus à la moins recouvrante.
+export function versVoisines(graphe) {
+  const nom = (i) => { const { site, k } = graphe.cellules[i]; return `${(site.nom ?? `Site ${site.id}`).replace(/[;\r\n"]/g, ' ')};${k + 1}`; };
+  const lignes = ['site;secteur;rang;site_voisin;secteur_voisin;pci_voisin'];
+  graphe.voisins.forEach((v, i) => [...v].sort((a, b) => graphe.poids[i][b] - graphe.poids[i][a])
+    .forEach((j, r) => lignes.push(`${nom(i)};${r + 1};${nom(j)};${graphe.cellules[j].secteur.pci ?? ''}`)));
+  return lignes.join('\n') + '\n';
 }
 
 const xml = (v) => String(v).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -93,7 +103,8 @@ export function lireProjet(texte) {
   const facteurs = Array.isArray(p.trafic.facteurs) ? p.trafic.facteurs.map((f) => (f >= 0 && f <= 20 ? Number(f) : 1)) : [];
   return {
     sites,
-    radio: { ...nombres(p.radio, radioParDefaut()), ...(Object.hasOwn(MODELES, p.radio.modele) ? { modele: p.radio.modele } : {}), correction },
+    radio: { ...nombres(p.radio, radioParDefaut()), ...(Object.hasOwn(MODELES, p.radio.modele) ? { modele: p.radio.modele } : {}),
+      ...(Object.hasOwn(SCHEMAS, p.radio.schema) ? { schema: p.radio.schema } : {}), diagramme: lireDiagramme(p.radio.diagramme), correction },
     trafic: { ...nombres(p.trafic, traficParDefaut()), facteurs },
     couts: nombres(p.couts, coutsParDefaut()), couche2: nombres(p.couche2, couche2ParDefaut()), energie: nombres(p.energie, energieParDefaut()),
     ...nombres(p, { cible: 0, kMin: 0 }), surfaceAussi: p.surfaceAussi !== false,

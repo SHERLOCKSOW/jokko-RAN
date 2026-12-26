@@ -85,6 +85,14 @@ export function bilanMontant(radio) {
   return { eff, sinr, bruit, sensibilite, marge, mapl };
 }
 
+// Marge du lien montant sur chaque maille. L'affaiblissement est le même dans les deux sens :
+// on le déduit du RSRP. Négative, le mobile n'atteint pas le débit montant visé.
+export function margeMontant(rsrp, radio) {
+  const { sensibilite } = bilanMontant(radio);
+  const emissionRe = pireParRe(radio) - radio.gainAntenne + radio.pertesCables;
+  return Float32Array.from(rsrp, (v) => radio.puissanceMobile + v - emissionRe - radio.penetration - sensibilite);
+}
+
 // Rayon maximal tel que l'affaiblissement reste sous le MAPL.
 export function rayonCellule(radio, mapl) {
   let a = 10, b = 50000;

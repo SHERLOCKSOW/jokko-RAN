@@ -5,6 +5,20 @@ export const BANDES = [
   { frequence: 2600, nom: '2600 MHz (bande 7)' },
 ];
 
+// Porteuses descendantes LTE FDD, 3GPP TS 36.101, tableau 5.7.3-1.
+const PORTEUSES = { 800: [791, 821, 6150], 1800: [1805, 1880, 1200], 2600: [2620, 2690, 2750] };
+export function earfcn(bande, mhz) {
+  const [bas, haut, decalage] = PORTEUSES[bande];
+  return mhz >= bas && mhz <= haut ? Math.round(decalage + 10 * (mhz - bas)) : null;
+}
+export const limitesPorteuse = (bande, largeur) => [PORTEUSES[bande][0] + largeur / 2, PORTEUSES[bande][1] - largeur / 2];
+
+export const SCHEMAS = {
+  r1: 'Réutilisation 1, toute la bande partout',
+  ffr: 'Fractionnaire, bord de cellule protégé',
+  r3: 'Réutilisation 3, un tiers par secteur',
+};
+
 export const radioParDefaut = () => ({
   modele: 'uma',
   frequence: 800,
@@ -26,6 +40,9 @@ export const radioParDefaut = () => ({
   debitMontant: 256,
   margeInterferenceUl: 2,
   flux: 1,
+  schema: 'r1',
+  seuilFfr: 3,
+  diagramme: null,
   correction: { a: 0, b: 0 },
 });
 

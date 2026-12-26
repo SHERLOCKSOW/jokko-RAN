@@ -7,12 +7,15 @@ import { ecartCandidats, glouton, placerSites, reglerAntennes } from '../src/mot
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
 import { calibrer, lireReleve } from '../src/moteur/calibration.js';
 import { lireProjet, versCsv, versGrille, versKml, versProjet } from '../src/moteur/export.js';
+import { lireMsi } from '../src/moteur/antenne.js';
+import { besoinPrach, planifierPrach, rayonsServis } from '../src/moteur/prach.js';
+import { simuler } from '../src/moteur/simulation.js';
 import { importerSites } from '../src/moteur/import.js';
 import { altitude, perteLame, perteRelief } from '../src/moteur/relief.js';
 import { ajouterCapacite, densifier, distanceSecurite, projeter, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
-import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { couche2ParDefaut, coutsParDefaut, earfcn, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { consommation, planifierLiaisons, siteCentral } from '../src/moteur/infra.js';
-import { demandeParMaille, efficacite, LIEN_DL, seuilPlanification } from '../src/moteur/bilan.js';
+import { bilanMontant, demandeParMaille, efficacite, margeMontant, LIEN_DL, seuilPlanification } from '../src/moteur/bilan.js';
 import { affaiblissement } from '../src/moteur/propagation.js';
 import { pireParRe } from '../src/moteur/bilan.js';
 
@@ -340,4 +343,71 @@ test('liaisons : arbre complet, trafic conservé jusqu\'au point de collecte', (
 test('projection : la saturation ne diminue pas quand le trafic augmente', async () => {
   const e = await projeter(t, place.sites, radio, couche2ParDefaut(), t.pop.map((p) => p * 0.001), 30, { annees: 4 });
   for (let i = 1; i < e.length; i++) assert.ok(e[i].saturees >= e[i - 1].saturees);
+});
+
+// ---------- Fréquences, antennes, PRACH, simulation ----------
+
+test('EARFCN : valeurs du TS 36.101', () => {
+  assert.equal(earfcn(800, 791), 6150);
+  assert.equal(earfcn(1800, 1842.5), 1575);
+  assert.equal(earfcn(2600, 2655), 3100);
+  assert.equal(earfcn(800, 900), null);
+});
+
+test('plans de fréquences : la réutilisation 3 améliore le SINR et réduit la bande', () => {
+  const sites = place.sites;
+  const e = Object.fromEntries(['r1', 'r3', 'ffr'].map((schema) => [schema, predire(t, sites, { ...radio, schema })]));
+  for (let p = 0; p < t.n; p++) assert.ok(e.r3.sinr[p] >= e.r1.sinr[p] - 1e-3);
+  assert.ok(Math.max(...e.r3.debit) <= (10 * 0.75 * 4.4) / 3 + 1e-3);
+  assert.equal(e.ffr.sousBandes.length, 2);
+  assert.ok(e.ffr.auBord.some((v) => v === 1) && e.ffr.auBord.some((v) => v === 0));
+});
+
+const msi = (h, v) => ['NAME Essai', 'FREQUENCY 800', 'GAIN 15.35 dBd', 'HORIZONTAL 360', ...Array.from({ length: 360 }, (_, a) => `${a} ${h(a)}`), 'VERTICAL 360', ...Array.from({ length: 360 }, (_, a) => `${a} ${v(a)}`)].join('\n');
+const pli = (a) => Math.min(a, 360 - a);
+
+test('antenne MSI : lecture, gain en dBi, et même carte que le diagramme générique équivalent', () => {
+  const d = lireMsi(msi((a) => Math.min(12 * (pli(a) / 70) ** 2, 25), (a) => Math.min(12 * (pli(a) / 10) ** 2, 20)));
+  proche(d.gain, 17.5, 1e-9);
+  const s = { azimut: 350, tilt: 6 };
+  proche(gainRelatif(25, 6, s, d), gainRelatif(25, 6, s), 0.01);
+  proche(gainRelatif(350, 16, s, d), -12, 0.01);
+  assert.throws(() => lireMsi('NAME x\nHORIZONTAL 360\n0 0'), /360 degrés/);
+});
+
+test('PRACH : besoins connus, et aucune racine partagée entre voisines', () => {
+  assert.deepEqual(besoinPrach(700), { ncs: 13, racines: 1 });
+  assert.equal(besoinPrach(14000).ncs, 119);
+  assert.equal(besoinPrach(14000).racines, 10);
+  const pred = predire(t, place.sites, radio), g = grapheVoisinage(t, pred);
+  const { cellules, echecs } = planifierPrach(g, rayonsServis(t, pred));
+  assert.equal(echecs, 0);
+  g.voisins.forEach((v, i) => v.forEach((j) => assert.ok(cellules[i].racine + cellules[i].racines <= cellules[j].racine || cellules[j].racine + cellules[j].racines <= cellules[i].racine)));
+});
+
+test('simulation : reproductible, parts qui somment à 1, et cohérente avec la probabilité de service', async () => {
+  const demande = t.pop.map((p) => p * 0.0002);
+  const pred = predire(t, place.sites, radio, { demande });
+  const a = await simuler(t, pred, radio, demande, { tirages: 10, debitUsager: 0.2, graine: 5 });
+  const b = await simuler(t, pred, radio, demande, { tirages: 10, debitUsager: 0.2, graine: 5 });
+  assert.deepEqual(a, b);
+  proche(Object.values(a.parts).reduce((s, v) => s + v.moyenne, 0), 1, 1e-9);
+  // Le choix du meilleur site parmi plusieurs masques ne peut qu'améliorer la couverture.
+  const moyenne = indicateurs(t, pred, seuil).populationProbable;
+  assert.ok(1 - a.parts.couverture.moyenne >= moyenne - 0.02, `${1 - a.parts.couverture.moyenne} contre ${moyenne}`);
+});
+
+test('simulation : un seul site sans masque partagé redonne la probabilité calculée', async () => {
+  const seul = [creerSite(1, 0, 0, radio)];
+  const pred = predire(t, seul, radio, { charge0: 0 });
+  const demande = t.pop.map((w, p) => (Math.hypot(t.x[p], t.y[p]) < 1500 ? 1 : 0));
+  const attendu = demande.reduce((s, d, p) => s + d * pred.proba[p], 0) / demande.reduce((s, d) => s + d, 0);
+  const r = await simuler(t, pred, radio, demande, { tirages: 60, debitUsager: 0.05, graine: 2 });
+  proche(1 - r.parts.couverture.moyenne, attendu, 0.03);
+});
+
+test('lien montant : la marge est nulle là où la perte vaut le maximum admissible', () => {
+  const { mapl, marge } = bilanMontant(radio);
+  const rsrp = pireParRe(radio) - (mapl + marge);
+  proche(margeMontant([rsrp], radio)[0], 0, 1e-4);
 });
