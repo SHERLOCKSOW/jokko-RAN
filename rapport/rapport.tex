@@ -91,7 +91,7 @@ Cinquante-huit tests automatiques contrôlent le moteur, et un second programme 
 \clearpage
 \pagenumbering{arabic}
 
-\chapter{Contexte et besoins}
+\chapter{Contexte et besoins}\label{ch:contexte}
 \section{Le problème de l'opérateur}
 Un opérateur mobile qui étend son réseau doit répondre à cinq questions, dans cet ordre :
 \begin{enumerate}
@@ -177,14 +177,16 @@ Exigences non fonctionnelles : fonctionner sous Linux comme ailleurs, avec ou sa
 \caption{Ce que demande le sujet et où le trouver}\label{tab:enonce}
 \begin{tabularx}{\linewidth}{lXl}
 \toprule Demande & Réponse & Chapitre\\ \midrule
+Analyse des besoins & Utilisateurs, exigences, outils existants & \ref{ch:contexte}\\
 O1. Interface conviviale & Onze étapes dans l'ordre du métier, carte toujours visible & \ref{ch:conception}, \ref{ch:guide}\\
 O2. Propagation des ondes & Trois modèles, diffraction par le relief, calibration & \ref{ch:modeles}\\
 O2. Planification des cellules & Placement automatique, azimuts et tilts, densification & \ref{ch:modeles}\\
 O2. Gestion des fréquences & Porteuse et EARFCN, trois plans de fréquences, PCI, PRACH, seconde bande & \ref{ch:modeles}\\
 O2. Bilan de liaison & Liens montant et descendant, marges, rayon de cellule & \ref{ch:modeles}\\
 O3. Simulation de scénarios & Monte-Carlo, pannes, événements, croissance, trafic de jour & \ref{ch:modeles}, \ref{ch:validation}\\
+Qualité de service & Débit médian et en bord, probabilité de service, usagers servis ou refusés, pannes & \ref{ch:modeles}, \ref{ch:validation}\\
 Tests approfondis & 58 tests, second programme, campagne manuelle & \ref{ch:validation}, \ref{ch:recette}\\
-Scénarios variés et données réelles & Trois bandes, réseaux de 81 à 271 sites, sept scénarios ; données de population et de terrain réelles. Mesures radio à faire & \ref{ch:validation}\\ \midrule
+Scénarios variés et données réelles & Trois bandes, réseau neuf ou à compléter, croissance, événement, trafic de jour, relief. Population et terrain réels, mesures radio à faire & \ref{ch:validation}\\ \midrule
 Livrable 1. Logiciel fonctionnel & Application web, paquet Linux, ligne de commande & \ref{ch:demo}\\
 Livrable 2. Rapport détaillé & Ce document & \\
 \bottomrule\end{tabularx}\end{table}
@@ -226,7 +228,7 @@ Un réseau LTE comprend un réseau d'accès, l'E-UTRAN, fait uniquement de stati
 Le lien descendant utilise l'OFDMA, le montant le SC-FDMA, qui ménage la batterie du mobile. La bande est découpée en sous-porteuses de 15~kHz et le temps en sous-trames de 1~ms.
 \begin{itemize}
 \item Un \textbf{élément de ressource} (RE) est une sous-porteuse pendant un symbole. C'est l'unité du RSRP.
-\item Un \textbf{bloc de ressources} (RB) regroupe 12 sous-porteuses, soit 180~kHz, pendant 0,5~ms. C'est l'unité que l'eNodeB distribue aux usagers.
+\item Un \textbf{bloc de ressources} (RB) regroupe 12 sous-porteuses, soit 180~kHz, pendant 0,5~ms. L'eNodeB les distribue aux usagers par paires, à chaque sous-trame de 1~ms.
 \end{itemize}
 
 \begin{table}[H]\centering\small
@@ -286,8 +288,8 @@ La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface co
 \node[forte,below=12mm of dim] (pl) {Placement\\glouton};
 \node[forte,left=of pl] (rg) {Réglage des\\azimuts et tilts};
 \node[forte,left=of rg] (cap) {Seconde bande\\et densification};
-\node[boite,below=12mm of cap] (q) {Qualité, pannes,\\charges};
-\node[forte,right=of q] (pci) {Plan de PCI};
+\node[forte,below=12mm of cap] (q) {Fréquences, PCI,\\PRACH};
+\node[boite,right=of q] (pci) {Simulation,\\qualité, pannes};
 \node[boite,right=of pci] (b) {Bilan, coût,\\exports};
 \node[or,below=10mm of pci] (m) {Mesures de terrain};
 \draw[fl] (d)--(h); \draw[fl] (h)--(dim); \draw[fl] (dim)--(pl); \draw[fl] (pl)--(rg); \draw[fl] (rg)--(cap);
@@ -296,6 +298,17 @@ La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface co
 \end{tikzpicture}
 \caption{Enchaînement des étapes. En jaune les données d'entrée, en bleu les optimisations.}\label{fig:flux}
 \end{figure}
+
+\section{Conception de l'interface}\label{sec:interface}
+L'interface est pensée pour un ingénieur qui découvre l'outil. Six principes l'organisent :
+\begin{description}[style=nextline]
+\item[Suivre l'ordre du métier.] Un onglet par étape, de la zone au bilan. Les étapes de calcul affichent en premier un seul chiffre, celui qui compte.
+\item[Garder la carte visible.] Les réglages sont à gauche, la carte à droite. Huit couches montrent le même réseau : RSRP, SINR, débit, probabilité, montant, cellules, relief et population.
+\item[Montrer l'effet tout de suite.] Un paramètre modifié recalcule la carte. Un site se déplace à la souris.
+\item[Donner le droit à l'erreur.] Chaque modification du réseau s'annule. Une valeur hors limites est refusée, et un import raté dit pourquoi.
+\item[Lire d'un coup d'œil.] Le bleu gradue le signal, le rouge marque ce qui passe sous le seuil, le jaune signale l'étape en cours.
+\item[Ne rien perdre.] Le travail est enregistré tout seul et repris à l'ouverture. La page s'adapte à l'écran d'un téléphone.
+\end{description}
 
 \section{Architecture logicielle}
 \begin{figure}[H]\centering
@@ -963,6 +976,7 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 \item La base de l'ANAT est au 1/200\,000 et date d'avant 2015. L'ancien aéroport y figure comme zone inhabitée.
 \item Les emplacements sont théoriques : ni la disponibilité des terrains ni l'accord des riverains ne sont pris en compte.
 \item Les liaisons de transmission sont vérifiées sur le relief seul. Un immeuble peut les couper.
+\item La simulation suppose un seul type d'usage à la fois. Les classes de service du LTE (QCI) ne sont pas distinguées.
 \item Seul le LTE est traité. GSM, UMTS et 5G ne le sont pas.
 \item La simulation porte sur le lien descendant. Le montant est traité par le bilan de liaison.
 \item La consommation électrique ne compte pas la climatisation.
