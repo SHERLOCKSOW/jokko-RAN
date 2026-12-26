@@ -1,4 +1,7 @@
 // Coûts et formats d'échange.
+import { lireZones } from './geo.js';
+import { MODELES } from './propagation.js';
+import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from './parametres.js';
 
 // Les sites existants n'entrent que dans l'exploitation, pas dans l'investissement.
 export function couts(sites, populationCouverte, c) {
@@ -15,7 +18,7 @@ export function versCsv(t, sites) {
   for (const s of sites) {
     const [lon, lat] = t.projection.versLonLat(s.x, s.y);
     s.secteurs.forEach((c, k) => lignes.push(
-      [s.id, k + 1, lat.toFixed(6), lon.toFixed(6), s.hauteur, c.azimut, c.tilt, c.pci ?? ''].join(';')));
+      [s.nom ? s.nom.replace(/[;\r\n"]/g, ' ') : s.id, k + 1, lat.toFixed(6), lon.toFixed(6), s.hauteur, c.azimut, c.tilt, c.pci ?? ''].join(';')));
   }
   return lignes.join('\n') + '\n';
 }
@@ -26,7 +29,7 @@ export function versGeoJson(t, sites) {
     features: sites.map((s) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: t.projection.versLonLat(s.x, s.y).map((v) => +v.toFixed(6)) },
-      properties: { site: s.id, hauteur: s.hauteur, secteurs: s.secteurs.map((c) => ({ ...c })) },
+      properties: { site: s.nom ?? s.id, hauteur: s.hauteur, secteurs: s.secteurs.map((c) => ({ ...c })) },
     })),
   };
 }
@@ -69,12 +72,34 @@ export function versGrille(t, valeurs) {
 
 export const versProjet = (sites, reglages) => ({ format: 'jokko-ran', version: 2, ...reglages, sites });
 
+const nombres = (source, modele) => Object.fromEntries(Object.keys(modele)
+  .filter((k) => typeof modele[k] === 'number' && Number.isFinite(source?.[k])).map((k) => [k, source[k]]));
+const court = (v, n = 60) => String(v ?? '').slice(0, n);
+
+// Un projet vient d'un fichier : on n'en garde que les champs connus, avec le bon type.
 export function lireProjet(texte) {
   let p;
   try { p = JSON.parse(texte); } catch { throw new Error("Ce fichier n'est pas un projet JSON lisible."); }
   if (p?.format !== 'jokko-ran' || !Array.isArray(p.sites)) throw new Error("Ce fichier n'est pas un projet Jokko RAN.");
-  const valide = p.sites.every((s) => [s.x, s.y, s.hauteur].every(Number.isFinite)
-    && Array.isArray(s.secteurs) && s.secteurs.every((c) => Number.isFinite(c.azimut) && Number.isFinite(c.tilt)));
+  const valide = p.sites.length <= 5000 && p.sites.every((s) => [s?.x, s?.y, s?.hauteur].every(Number.isFinite)
+    && Array.isArray(s.secteurs) && s.secteurs.length <= 12 && s.secteurs.every((c) => Number.isFinite(c?.azimut) && Number.isFinite(c?.tilt)));
   if (!valide || !p.radio || !p.trafic || !p.couts) throw new Error('Le projet est incomplet ou abîmé.');
-  return p;
+  const sites = p.sites.map((s, i) => ({
+    id: Number.isInteger(s.id) ? s.id : i + 1, ...(s.nom ? { nom: court(s.nom, 40) } : {}),
+    x: s.x, y: s.y, hauteur: s.hauteur, existant: s.existant === true, enPanne: s.enPanne === true, couche2: s.couche2 === true,
+    secteurs: s.secteurs.map((c) => ({ azimut: c.azimut, tilt: c.tilt, pci: Number.isInteger(c.pci) && c.pci >= 0 && c.pci <= 503 ? c.pci : null })),
+  }));
+  const correction = { a: Number(p.radio.correction?.a) || 0, b: Number(p.radio.correction?.b) || 0 };
+  const facteurs = Array.isArray(p.trafic.facteurs) ? p.trafic.facteurs.map((f) => (f >= 0 && f <= 20 ? Number(f) : 1)) : [];
+  return {
+    sites,
+    radio: { ...nombres(p.radio, radioParDefaut()), ...(Object.hasOwn(MODELES, p.radio.modele) ? { modele: p.radio.modele } : {}), correction },
+    trafic: { ...nombres(p.trafic, traficParDefaut()), facteurs },
+    couts: nombres(p.couts, coutsParDefaut()), couche2: nombres(p.couche2, couche2ParDefaut()), energie: nombres(p.energie, energieParDefaut()),
+    ...nombres(p, { cible: 0, kMin: 0 }), surfaceAussi: p.surfaceAussi !== false,
+    zones: p.zones ? lireZones(JSON.stringify({ features: p.zones.map((z) => ({
+      properties: { nom: z.nom, population: z.population }, geometry: { type: 'MultiPolygon', coordinates: z.polygones.map((q) => [q]) } })) })) : null,
+    scenarios: (Array.isArray(p.scenarios) ? p.scenarios : []).slice(0, 50)
+      .map((c) => ({ nom: court(c.nom), ...nombres(c, { sites: 0, population: 0, median: 0, saturees: 0, cout: 0 }) })),
+  };
 }

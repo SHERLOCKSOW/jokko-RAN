@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creerDakar } from '../donnees/territoire-dakar.js';
-import { creerTerritoire, dansPolygone, lireZones } from '../src/moteur/geo.js';
+import { creerTerritoire, dansPolygone, lireZones, reseauHexagonal } from '../src/moteur/geo.js';
 import { creerSite, gainRelatif, indicateurs, predire } from '../src/moteur/couverture.js';
-import { glouton, placerSites, reglerAntennes } from '../src/moteur/placement.js';
+import { ecartCandidats, glouton, placerSites, reglerAntennes } from '../src/moteur/placement.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
 import { calibrer, lireReleve } from '../src/moteur/calibration.js';
 import { lireProjet, versCsv, versGrille, versKml, versProjet } from '../src/moteur/export.js';
 import { importerSites } from '../src/moteur/import.js';
 import { altitude, perteLame, perteRelief } from '../src/moteur/relief.js';
-import { ajouterCapacite, densifier, distanceSecurite, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
+import { ajouterCapacite, densifier, distanceSecurite, projeter, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
 import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
-import { seuilPlanification } from '../src/moteur/bilan.js';
+import { consommation, planifierLiaisons, siteCentral } from '../src/moteur/infra.js';
+import { demandeParMaille, efficacite, LIEN_DL, seuilPlanification } from '../src/moteur/bilan.js';
 import { affaiblissement } from '../src/moteur/propagation.js';
 import { pireParRe } from '../src/moteur/bilan.js';
 
@@ -256,4 +257,87 @@ test('exports : grille SIG complète et KML échappé', () => {
   assert.equal(grille.length, 7 + t.lignes);
   assert.equal(grille.slice(7).join(' ').split(' ').filter((v) => v !== '-9999').length, t.n);
   assert.match(versKml(t, [{ ...place.sites[0], nom: '<a&b>' }]), /&#60;a&#38;b&#62;/);
+});
+
+// ---------- Cas limites trouvés à la relecture ----------
+
+test('PCI : ni collision ni confusion avec des sites de quatre et six secteurs', () => {
+  const sites = structuredClone(place.sites);
+  sites.forEach((s, i) => { const n = [3, 4, 6][i % 3]; s.secteurs = Array.from({ length: n }, (_, k) => ({ azimut: (k * 360) / n, tilt: 6, pci: null })); });
+  const g = grapheVoisinage(t, predire(t, sites, radio));
+  const e = evaluerPci(g, planifierPci(g).pci);
+  assert.equal(e.collisions, 0);
+  assert.equal(e.confusions, 0);
+});
+
+test('PCI : ceux des sites en service sont conservés et évités par les autres', () => {
+  const g = grapheVoisinage(t, predire(t, place.sites, radio));
+  const fixes = g.cellules.map(({ s, k }) => (s < 8 ? 3 * (s * 7) + k : null));
+  const plan = planifierPci(g, { fixes });
+  fixes.forEach((f, i) => { if (f !== null) assert.equal(plan.pci[i], f); });
+  assert.equal(plan.conserves, fixes.filter((f) => f !== null).length);
+  assert.equal(evaluerPci(g, plan.pci).collisions, 0);
+});
+
+test('projet : les champs inconnus ou piégés sont écartés', () => {
+  const p = lireProjet(JSON.stringify({
+    format: 'jokko-ran', radio: { frequence: '"><img>', puissance: 43, modele: '__proto__' }, trafic: { facteurs: [2, 'x'] }, couts: {},
+    sites: [{ id: '<img src=x>', x: 0, y: 0, hauteur: 30, intrus: 1, secteurs: [{ azimut: 0, tilt: 0, pci: '<b>' }] }], scenarios: [{ nom: 'a', sites: '<b>' }],
+  }));
+  assert.equal(p.sites[0].id, 1);
+  assert.equal(p.sites[0].secteurs[0].pci, null);
+  assert.ok(!('intrus' in p.sites[0]) && !('frequence' in p.radio) && !('modele' in p.radio));
+  assert.equal(p.radio.puissance, 43);
+  assert.deepEqual(p.trafic.facteurs, [2, 1]);
+  assert.ok(!('sites' in p.scenarios[0]));
+});
+
+test('grandes zones : 300 zones distinctes, et un nombre de candidats borné', () => {
+  const carre = (x, y, c) => [[[x, y], [x + c, y], [x + c, y + c], [x, y + c], [x, y]]];
+  const beaucoup = creerTerritoire(Array.from({ length: 300 }, (_, i) => ({ nom: `Z${i}`, population: 100, polygones: carre(i * 0.01, 0, 0.01) })), 300);
+  assert.equal(Math.max(...beaucoup.zone), 299);
+  const region = creerTerritoire([{ nom: 'R', population: 4e6, polygones: carre(-17, 14, 1) }], 2000);
+  assert.ok(reseauHexagonal(region, ecartCandidats(region)).length < 1700);
+});
+
+// ---------- Trafic, énergie, liaisons ----------
+
+test('MIMO : jamais moins bon, et deux flux dépassent un flux à fort SINR', () => {
+  for (let s = -10; s < 40; s++) assert.ok(efficacite(s, { ...LIEN_DL, flux: 2 }) >= efficacite(s, LIEN_DL));
+  proche(efficacite(40, { ...LIEN_DL, flux: 2 }), 0.8 * 2 * 4.4, 1e-9);
+  assert.equal(efficacite(-5, { ...LIEN_DL, flux: 4 }), efficacite(-5, LIEN_DL));
+});
+
+test('trafic : déplacer la demande entre zones ne change pas le total, un événement s\'ajoute', () => {
+  const trafic = traficParDefaut();
+  const somme = (d) => d.reduce((a, b) => a + b, 0);
+  const base = somme(demandeParMaille(t, trafic));
+  proche(somme(demandeParMaille(t, { ...trafic, facteurs: [1, 1, 1, 4] })), base, 1e-6);
+  const s = place.sites[0];
+  const avec = somme(demandeParMaille(t, trafic, { evenement: { x: s.x, y: s.y, rayon: 500, personnes: 10000, intensite: 2 } }));
+  proche(avec - base, (base / t.populationTotale) * 20000, 1e-6);
+});
+
+test('énergie : six émetteurs consomment 780 W à vide et 1344 W à pleine charge', () => {
+  const site = place.sites[0];
+  const pred = (charge) => ({ cellules: site.secteurs.map(() => ({ site })), charge: [charge, charge, charge], haute: null });
+  proche(consommation([site], pred(0), traficParDefaut(), { autonomie: 4, tarif: 1 }).puissanceMoyenne, 780, 1e-6);
+  const plein = consommation([site], pred(3), traficParDefaut(), { autonomie: 4, tarif: 1 });
+  proche(plein.puissanceMoyenne, 1344, 1e-6);
+  proche(plein.batterieMax, (1.344 * 4) / 0.8, 1e-6);
+});
+
+test('liaisons : arbre complet, trafic conservé jusqu\'au point de collecte', () => {
+  const trafic = new Map(place.sites.map((s) => [s, 10]));
+  const collecte = siteCentral(place.sites);
+  const r = planifierLiaisons(t, place.sites, collecte, trafic);
+  assert.equal(r.liens.length, place.sites.length - 1);
+  assert.equal(new Set(r.liens.map((l) => l.vers)).size, place.sites.length - 1);
+  proche(r.total, 10 * place.sites.length, 1e-6);
+  proche(r.liens.filter((l) => l.de === collecte).reduce((s, l) => s + l.mbps, 0), r.total - 10, 1e-6);
+});
+
+test('projection : la saturation ne diminue pas quand le trafic augmente', async () => {
+  const e = await projeter(t, place.sites, radio, couche2ParDefaut(), t.pop.map((p) => p * 0.001), 30, { annees: 4 });
+  for (let i = 1; i < e.length; i++) assert.ok(e[i].saturees >= e[i - 1].saturees);
 });

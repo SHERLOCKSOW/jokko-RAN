@@ -31,11 +31,20 @@ export function probaSurface(probaBord, sigma, n) {
 }
 
 // Shannon atténué et tronqué, 3GPP TR 36.942 annexe A.
-export function efficacite(sinrDb, { alpha, sinrMin, max }) {
+// Avec le multiplexage spatial (MIMO), le mobile reçoit jusqu'à `flux` flux en parallèle : la
+// puissance se partage, et chaque flux garde une part `gainFlux` de son efficacité à cause de
+// la corrélation des antennes. On retient le nombre de flux le plus favorable.
+export function efficacite(sinrDb, { alpha, sinrMin, max, flux = 1, gainFlux = 0.8 }) {
   if (sinrDb < sinrMin) return 0;
-  return Math.min(max, alpha * Math.log2(1 + lin(sinrDb)));
+  const s = lin(sinrDb);
+  let meilleure = Math.min(max, alpha * Math.log2(1 + s));
+  for (let r = 2; r <= flux; r *= 2) {
+    meilleure = Math.max(meilleure, gainFlux * r * Math.min(max, alpha * Math.log2(1 + s / r)));
+  }
+  return meilleure;
 }
 export const LIEN_DL = { alpha: 0.6, sinrMin: -10, max: 4.4 };
+export const lienDescendant = (radio) => ({ ...LIEN_DL, flux: radio.flux ?? 1 });
 export const LIEN_UL = { alpha: 0.4, sinrMin: -10, max: 2.0 };
 
 export const PART_UTILE_DL = 0.75; // PDCCH, signaux de référence, PBCH et synchronisation déduits
@@ -94,6 +103,30 @@ export function traficHeureChargee(population, t) {
   return { abonnes, mbps: (goParHeure * 8000) / 3600 };
 }
 
+// Poids relatif du trafic par zone, ramené à une moyenne de 1 : déplacer le trafic entre les
+// zones (bureaux le jour, quartiers le soir) ne change pas le total.
+export function poidsZones(territoire, trafic) {
+  const f = territoire.zones.map((_, i) => trafic.facteurs?.[i] ?? 1);
+  const moyenne = territoire.zones.reduce((s, z, i) => s + z.population * f[i], 0) / territoire.populationTotale;
+  return f.map((v) => (moyenne > 0 ? v / moyenne : 1));
+}
+
+// Demande de chaque maille à l'heure chargée, en Mbit/s. `croissance` multiplie le tout.
+// Un événement ajoute une foule autour d'un point : chacun consomme `intensite` fois plus
+// qu'un abonné moyen à l'heure chargée.
+export function demandeParMaille(territoire, trafic, { evenement = null, croissance = 1 } = {}) {
+  const t = territoire;
+  const parHabitant = traficHeureChargee(1, trafic).mbps * croissance;
+  const w = poidsZones(t, trafic);
+  const d = t.pop.map((p, i) => p * parHabitant * w[t.zone[i]]);
+  if (evenement) {
+    const dedans = [];
+    for (let p = 0; p < t.n; p++) if (Math.hypot(t.x[p] - evenement.x, t.y[p] - evenement.y) <= evenement.rayon) dedans.push(p);
+    for (const p of dedans) d[p] += (evenement.personnes * evenement.intensite * parHabitant) / dedans.length;
+  }
+  return d;
+}
+
 export function dimensionner(territoire, radio, trafic) {
   const dl = bilanDescendant(radio);
   const ul = bilanMontant(radio);
@@ -103,8 +136,10 @@ export function dimensionner(territoire, radio, trafic) {
   const debitCellule = trafic.efficaciteMoyenne * radio.largeurBande * PART_UTILE_DL;
   const capaciteSite = 3 * debitCellule * (trafic.chargeCible / 100);
 
-  const zones = territoire.zones.map((z) => {
+  const poids = poidsZones(territoire, trafic);
+  const zones = territoire.zones.map((z, i) => {
     const demande = traficHeureChargee(z.population, trafic);
+    demande.mbps *= poids[i];
     const couverture = Math.ceil(z.surfaceKm2 / surfaceSite);
     const capacite = Math.ceil(demande.mbps / capaciteSite);
     return {

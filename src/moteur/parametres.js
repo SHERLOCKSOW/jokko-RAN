@@ -25,6 +25,7 @@ export const radioParDefaut = () => ({
   rbMontant: 4,
   debitMontant: 256,
   margeInterferenceUl: 2,
+  flux: 1,
   correction: { a: 0, b: 0 },
 });
 
@@ -40,10 +41,16 @@ export const traficParDefaut = () => ({
   partHeureChargee: 7,
   efficaciteMoyenne: 1.7,
   chargeCible: 70,
+  facteurs: [],
 });
 
 // Couche de capacité ajoutée sur certains sites, dans une bande plus haute.
 export const couche2ParDefaut = () => ({ frequence: 1800, largeurBande: 20, puissance: 46, gainAntenne: 17 });
+
+// 19 % par an : Ericsson Mobility Report, juin 2025, trafic par smartphone en Afrique subsaharienne.
+export const energieParDefaut = () => ({ autonomie: 4, tarif: 150, croissance: 19, horizon: 0 });
+
+export const evenementParDefaut = () => ({ personnes: 50000, rayon: 400, intensite: 3 });
 
 // Ordres de grandeur à remplacer par les devis de l'opérateur.
 export const coutsParDefaut = () => ({

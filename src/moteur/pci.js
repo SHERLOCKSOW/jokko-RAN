@@ -58,10 +58,22 @@ export function evaluerPci(g, pci) {
 // Affectation courante sur le terrain : un groupe par site dans l'ordre, secteurs 0, 1, 2.
 export const pciSequentiel = (g) => g.cellules.map(({ s, k }) => 3 * (s % 168) + k);
 
-function choisirN2(g, passes) {
-  const parSite = [];
-  g.cellules.forEach(({ s }, i) => (parSite[s] ??= []).push(i));
-  const n2 = g.cellules.map(({ k }) => k % 3);
+// Un groupe N1 porte trois PCI. Un site de quatre à six secteurs utilise donc deux groupes :
+// on raisonne par « bloc » de trois secteurs au plus, et non par site.
+function formerBlocs(g) {
+  const cles = new Map();
+  const bloc = g.cellules.map(({ s, k }) => {
+    const cle = `${s}:${Math.floor(k / 3)}`;
+    if (!cles.has(cle)) cles.set(cle, cles.size);
+    return cles.get(cle);
+  });
+  const blocs = Array.from({ length: cles.size }, () => []);
+  bloc.forEach((b, i) => blocs[b].push(i));
+  return { bloc, blocs };
+}
+
+function choisirN2(g, parSite, fixes, passes) {
+  const n2 = g.cellules.map(({ k }, i) => (fixes[i] === null ? k % 3 : fixes[i] % 3));
   const cout = (cells, valeurs) => {
     let c = 0;
     cells.forEach((i, a) => {
@@ -72,6 +84,7 @@ function choisirN2(g, passes) {
   for (let passe = 0; passe < passes; passe++) {
     let change = false;
     for (const cells of parSite) {
+      if (cells.some((i) => fixes[i] !== null)) continue;
       let meilleur = cells.map((i) => n2[i]);
       let c0 = cout(cells, meilleur);
       for (const perm of PERMUTATIONS) {
@@ -83,29 +96,43 @@ function choisirN2(g, passes) {
     }
     if (!change) break;
   }
-  return { n2, parSite };
+  return n2;
 }
 
-export function planifierPci(g, { passes = 30 } = {}) {
-  const { n2, parSite } = choisirN2(g, passes);
+// `fixes` : PCI à conserver (sites en service), ou null pour les cellules à planifier.
+export function planifierPci(g, { passes = 30, fixes = g.cellules.map(() => null) } = {}) {
+  const { bloc, blocs: parSite } = formerBlocs(g);
+  // Un bloc n'est conservé que si tous ses secteurs ont un PCI.
+  fixes = fixes.map((_, i) => (parSite[bloc[i]].every((j) => fixes[j] !== null) ? fixes[i] : null));
+  const n2 = choisirN2(g, parSite, fixes, passes);
   const nSites = parSite.length;
   const site = parSite.map((cells) => g.cellules[cells[0]].site);
 
   // Deux sites sont liés si un même N1 créerait une collision ou une confusion.
   const conflits = Array.from({ length: nSites }, () => new Set());
+  // Deux blocs d'un même site sont toujours liés.
   const lier = (a, b) => { if (a !== b) { conflits[a].add(b); conflits[b].add(a); } };
   for (let i = 0; i < g.n; i++) {
     const liste = [...g.voisins[i]];
     liste.forEach((j, a) => {
-      if (n2[i] === n2[j]) lier(g.cellules[i].s, g.cellules[j].s);
-      for (let b = 0; b < a; b++) if (n2[liste[b]] === n2[j]) lier(g.cellules[liste[b]].s, g.cellules[j].s);
+      if (n2[i] === n2[j]) lier(bloc[i], bloc[j]);
+      for (let b = 0; b < a; b++) if (n2[liste[b]] === n2[j]) lier(bloc[liste[b]], bloc[j]);
     });
   }
 
   const n1 = new Int16Array(nSites).fill(-1);
   const interdits = Array.from({ length: nSites }, () => new Set());
   let echecs = 0;
-  for (let etape = 0; etape < nSites; etape++) {
+  // Les PCI en service d'abord. Leurs groupes, parfois différents d'un secteur à l'autre,
+  // sont interdits aux voisins.
+  const gele = parSite.map((cells) => fixes[cells[0]] !== null);
+  parSite.forEach((cells, s) => {
+    if (!gele[s]) return;
+    n1[s] = Math.floor(fixes[cells[0]] / 3);
+    for (const i of cells) for (const v of conflits[s]) interdits[v].add(Math.floor(fixes[i] / 3));
+  });
+  const aFaire = gele.filter((x) => !x).length;
+  for (let etape = 0; etape < aFaire; etape++) {
     let s = -1;
     for (let k = 0; k < nSites; k++) {
       if (n1[k] >= 0) continue;
@@ -116,7 +143,7 @@ export function planifierPci(g, { passes = 30 } = {}) {
     // réutilisation la plus lointaine.
     const cout30 = new Float64Array(10);
     for (const i of parSite[s]) for (let j = 0; j < g.n; j++) {
-      const sj = g.cellules[j].s;
+      const sj = bloc[j];
       if (sj !== s && n1[sj] >= 0 && n2[i] === n2[j]) cout30[n1[sj] % 10] += g.poids[i][j];
     }
     const distance = new Float64Array(168).fill(Infinity);
@@ -134,7 +161,8 @@ export function planifierPci(g, { passes = 30 } = {}) {
     for (const v of conflits[s]) interdits[v].add(choix);
   }
   return {
-    pci: g.cellules.map(({ s }, i) => 3 * n1[s] + n2[i]),
+    pci: g.cellules.map((_, i) => fixes[i] ?? 3 * n1[bloc[i]] + n2[i]),
+    conserves: fixes.filter((f) => f !== null).length,
     groupes: new Set(n1).size,
     echecs,
   };

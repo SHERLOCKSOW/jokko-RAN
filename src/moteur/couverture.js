@@ -1,7 +1,7 @@
 // Prédiction radio : RSRP, meilleur serveur, SINR, et charge couplée des cellules.
 import { affaiblissement } from './propagation.js';
 import { altitude, perteRelief } from './relief.js';
-import { bruitDbm, dB, efficacite, LIEN_DL, lin, PART_UTILE_DL, phi, pireParRe } from './bilan.js';
+import { bruitDbm, dB, efficacite, LIEN_DL, lienDescendant, lin, PART_UTILE_DL, phi, pireParRe } from './bilan.js';
 
 const DEG = 180 / Math.PI;
 
@@ -70,7 +70,7 @@ export function listerCellules(sites) {
 // de ses usagers, qui dépend de la charge des voisines. L'application est monotone et
 // scalable au sens de Yates, donc l'itération converge vers un point fixe unique.
 // Une cellule qui dépasse 100 % est plafonnée pour l'interférence, sa demande reste affichée.
-function resoudreCharges({ t, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 }) {
+function resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 }) {
   let charge = Float64Array.from({ length: nCell }, () => charge0);
   let brute = charge;
   let iterations = 0;
@@ -91,7 +91,7 @@ function resoudreCharges({ t, nCell, rxMw, serveur, utile, bruit, demande, large
     for (let p = 0; p < t.n; p++) {
       // Sous -10 dB on garde l'efficacité plancher : couper l'usager casserait la monotonie.
       const sinr = Math.max(LIEN_DL.sinrMin, dB(utile[p] / (bruit + Math.max(interference[p], 0))));
-      const eff = efficacite(sinr, LIEN_DL);
+      const eff = efficacite(sinr, lien);
       brute[serveur[p]] += (demande[p] * 1e6) / (eff * largeurHz * PART_UTILE_DL);
     }
     let ecart = 0;
@@ -134,14 +134,15 @@ export function predire(t, sites, radio, { demande = null, charge0 = 0.7, seuil 
     return { cellules, rsrp, serveur, sinr: sinr.fill(-20), debit, proba, charge: [], iterations: 0, rxMw };
   }
   const largeurHz = radio.largeurBande * 1e6;
-  const r = resoudreCharges({ t, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 });
+  const lien = lienDescendant(radio);
+  const r = resoudreCharges({ t, lien, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 });
   const seuilMoyen = radio.rsrpMin + radio.penetration;
   for (let p = 0; p < t.n; p++) {
     sinr[p] = dB(utile[p] / (bruit + Math.max(r.interference[p], 0)));
-    debit[p] = (efficacite(sinr[p], LIEN_DL) * largeurHz * PART_UTILE_DL) / 1e6;
+    debit[p] = (efficacite(sinr[p], lien) * largeurHz * PART_UTILE_DL) / 1e6;
     proba[p] = phi((rsrp[p] - seuilMoyen) / radio.sigma);
   }
-  return { cellules, rsrp, serveur, sinr, debit, proba, charge: Array.from(r.brute), iterations: r.iterations, rxMw, seuil };
+  return { cellules, rsrp, serveur, sinr, debit, proba, charge: Array.from(r.brute), iterations: r.iterations, rxMw, seuil, lien };
 }
 
 export function indicateurs(t, pred, seuil) {
@@ -151,7 +152,7 @@ export function indicateurs(t, pred, seuil) {
     popProba += t.pop[p] * pred.proba[p];
     if (pred.rsrp[p] >= seuil) { couverts++; popCouverte += t.pop[p]; }
     if (pred.sinr[p] >= 0) popSinr += t.pop[p];
-    sommeEff += t.pop[p] * efficacite(pred.sinr[p], LIEN_DL);
+    sommeEff += t.pop[p] * efficacite(pred.sinr[p], pred.lien ?? LIEN_DL);
     debits.push([pred.debit[p], t.pop[p]]);
   }
   debits.sort((a, b) => a[0] - b[0]);

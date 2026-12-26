@@ -10,7 +10,7 @@
 // Étape 2 : recherche locale sur azimuts et tilts pour améliorer le SINR.
 import { creerSite, geometrieSite, listerCellules, rsrpSecteur } from './couverture.js';
 import { reseauHexagonal } from './geo.js';
-import { bruitDbm, efficacite, LIEN_DL, lin, pireParRe, rayonCellule } from './bilan.js';
+import { bruitDbm, lienDescendant, lin, pireParRe, rayonCellule } from './bilan.js';
 
 // Pour chaque candidat, liste des pixels qu'il couvrirait au seuil donné.
 export function couvertureCandidats(t, points, radio, seuil) {
@@ -106,8 +106,13 @@ export const poidsObjectif = (t, partSurface) =>
 
 // `existants` : sites conservés tels quels, l'algorithme ne fait que compléter.
 // `points` : emplacements imposés comme candidats (pylônes relevés par exemple).
+// Écart entre candidats : 350 m en ville, davantage sur une grande zone pour que le nombre
+// d'emplacements à évaluer reste raisonnable dans un navigateur.
+export const ecartCandidats = (t, minimum = 350, maximum = 1500) =>
+  Math.max(minimum, Math.ceil(Math.sqrt((t.surfaceKm2 * 1e6 * 1.155) / maximum) / 10) * 10);
+
 export function placerSites(t, radio, seuil, {
-  cible = 0.95, kMin = 0, kMax = 500, pasCandidats = 350, existants = [], pointsSupplementaires = [], partSurface = 0,
+  cible = 0.95, kMin = 0, kMax = 500, pasCandidats = ecartCandidats(t), existants = [], pointsSupplementaires = [], partSurface = 0,
 } = {}) {
   const points = [...pointsSupplementaires, ...reseauHexagonal(t, pasCandidats)];
   const couvre = couvertureCandidats(t, points, radio, seuil);
@@ -147,6 +152,7 @@ export async function reglerAntennes(t, sites, radio, seuil, {
   const m1 = new Float64Array(t.n), m2 = new Float64Array(t.n);
   const i1 = new Int32Array(t.n), i2 = new Int32Array(t.n);
   const seuilMw = lin(seuil);
+  const { alpha, max, flux } = lienDescendant(radio);
 
   const classer = (p) => {
     let a = 0, b = 0, ia = 0, ib = 0;
@@ -174,7 +180,8 @@ export async function reglerAntennes(t, sites, radio, seuil, {
       const utile = Math.max(autre, essai[p]);
       const tot = total[p] - ancien[p] + essai[p];
       const sinr = utile / (bruit + charge * (tot - utile));
-      let v = Math.min(LIEN_DL.max, LIEN_DL.alpha * Math.log2(1 + sinr));
+      let v = Math.min(max, alpha * Math.log2(1 + sinr));
+      for (let r = 2; r <= flux; r *= 2) v = Math.max(v, 0.8 * r * Math.min(max, alpha * Math.log2(1 + sinr / r)));
       if (utile < seuilMw) v -= penalite;
       s += t.pop[p] * v;
     }

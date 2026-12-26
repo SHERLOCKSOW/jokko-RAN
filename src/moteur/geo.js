@@ -84,7 +84,7 @@ export function creerTerritoire(zones, pas = 100, habite = null) {
     relief: null, z: new Float32Array(xs.length), version: 0,
     surfaceHabiteeKm2: (poids.reduce((a, b) => a + b, 0) * pas * pas) / 1e6,
     x: Float64Array.from(xs), y: Float64Array.from(ys),
-    zone: Uint8Array.from(zone), cellule: Uint32Array.from(cellule), pop,
+    zone: Uint16Array.from(zone), cellule: Uint32Array.from(cellule), pop,
     populationTotale: zonesXY.reduce((s, z) => s + z.population, 0),
     surfaceKm2: zonesXY.reduce((s, z) => s + z.surfaceKm2, 0),
   };
