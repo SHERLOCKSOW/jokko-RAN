@@ -11,12 +11,18 @@ Projet du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supér
 
 | Étape | Contenu |
 |---|---|
-| Dimensionnement | Bilans de liaison montant et descendant, rayon de cellule, nombre de sites pour la couverture et pour la capacité |
-| Placement | Choix automatique des sites par algorithme glouton, puis réglage des azimuts et des tilts |
-| Qualité | Cartes de RSRP, SINR, débit et probabilité de service, avec charge des cellules calculée par point fixe |
+| Zone | Dakar par défaut, ou un GeoJSON au choix. Import d'un réseau en service (CSV ou OpenCelliD), relief et pylônes en ligne |
+| Dimensionnement | Bilans de liaison montant et descendant, nombre de sites pour la couverture et pour la capacité |
+| Placement | Choix automatique des sites par algorithme glouton, relief compris, puis réglage des azimuts et des tilts |
+| Capacité | Seconde bande sur les sites saturés, puis ajout de sites là où le trafic déborde |
+| Qualité | RSRP, SINR, débit, probabilité de service, sites critiques en cas de panne |
 | PCI | Plan sans collision ni confusion, conflits modulo 3 et modulo 30 réduits |
 | Mesures | Calibration du modèle de propagation sur un relevé fait au téléphone |
-| Bilan | Coût en FCFA, export CSV et GeoJSON, rapport à imprimer |
+| Bilan | Coût en FCFA, comparaison de scénarios, exports CSV, KML, GeoJSON, Atoll, QGIS et impression |
+
+La fiche d'un site permet de le déplacer, de simuler sa panne, de lire son périmètre de sécurité et de tracer un profil de terrain.
+
+Fonds de carte : OpenStreetMap, OpenTopoMap, Sentinel-2, ou un plan embarqué qui fonctionne sans connexion.
 
 ## Lancer l'outil
 
@@ -31,14 +37,14 @@ python3 -m http.server 8080
 Puis ouvrir <http://localhost:8080>. Les tests et les scénarios demandent Node.js 20 ou plus :
 
 ```bash
-npm test             # 28 tests
+npm test             # 42 tests
 npm run scenarios    # rejoue les résultats du rapport (3 à 4 minutes)
 ```
 
 ## Organisation
 
 ```
-donnees/        limites et population de Dakar
+donnees/        population, plan et relief de Dakar
 src/moteur/     calculs, sans aucune dépendance à l'interface
 src/ui/         interface et carte
 tests/          tests unitaires
@@ -49,16 +55,19 @@ docs/           protocole de mesure
 
 ## Limites connues
 
-- Le relief et les bâtiments ne sont pas modélisés un par un. Leur effet moyen passe par le modèle de propagation et la calibration.
-- La population est répartie uniformément dans chaque arrondissement, y compris sur les zones inhabitées.
+- Les résultats n'ont pas encore été comparés à des mesures de terrain.
+- Les bâtiments ne sont pas modélisés un par un.
+- La population est uniforme sur la partie bâtie de chaque arrondissement.
 - Les emplacements proposés sont théoriques : la disponibilité des terrains n'est pas vérifiée.
-- Une seule bande est planifiée à la fois.
+- L'import des tables dans Atoll n'a pas été testé.
 
 ## Sources
 
-- Limites administratives : [geoBoundaries](https://www.geoboundaries.org), source OCHA ROWCA, CC BY 3.0 IGO.
 - Population : ANSD, RGPH-5, 2023.
-- Fond de carte : contributeurs OpenStreetMap.
+- Plan, occupation du sol et relief : ANAT, base topographique du Sénégal au 1/200 000 (basegeo.gouv.sn). `scripts/preparer_donnees.py` refait les fichiers à partir des originaux.
+- Limites administratives : [geoBoundaries](https://www.geoboundaries.org), source OCHA ROWCA, CC BY 3.0 IGO.
+- Fonds de carte et pylônes : contributeurs OpenStreetMap (ODbL), OpenTopoMap (CC BY-SA), Sentinel-2 cloudless 2016 par EOX.
+- Relief en ligne : AWS Terrain Tiles.
 - Carte : Leaflet 1.9.4 (BSD-2). Police : Barlow (OFL).
 
 Code sous licence MIT.

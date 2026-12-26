@@ -1,30 +1,49 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[11pt,a4paper]{report}
 \usepackage{fontspec}
 \setmainfont{TeX Gyre Pagella}
 \setsansfont{TeX Gyre Heros}
+\setmonofont[Scale=0.86]{DejaVu Sans Mono}
 \usepackage[french]{babel}
 \frenchsetup{StandardLists=true}
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor,titlesec,caption,microtype,enumitem,tabularx,float}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor,titlesec,caption,microtype,enumitem,tabularx,float,fancyhdr,tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
 \definecolor{bleu}{HTML}{17408B}
+\definecolor{nuit}{HTML}{14233B}
 \definecolor{jaune}{HTML}{F7B801}
-\titleformat{\section}{\sffamily\bfseries\Large\color{bleu}}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\sffamily\bfseries\large}{\thesubsection}{0.6em}{}
+\definecolor{lagune}{HTML}{E6EDF3}
+\titleformat{\chapter}{\sffamily\bfseries\huge\color{bleu}}{\thechapter}{0.7em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{16pt}
+\titleformat{\section}{\sffamily\bfseries\Large\color{nuit}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\bfseries\large\color{nuit}}{\thesubsection}{0.6em}{}
 \captionsetup{font=small,labelfont=bf}
 \setlist{itemsep=2pt,topsep=4pt}
+\graphicspath{{figures/}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily Jokko RAN}\fancyhead[R]{\small\sffamily\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrulewidth}{0.4pt}
 \usepackage[hidelinks]{hyperref}
 \hypersetup{pdftitle={Jokko RAN, planification radio LTE},pdfauthor={Moussa Sow}}
-\emergencystretch=1.5em
+\emergencystretch=2em
 \newcommand{\dB}{\,\mathrm{dB}}
+\newcommand{\ecran}[3]{\begin{figure}[H]\centering\fcolorbox{black!25}{white}{\includegraphics[width=0.94\linewidth]{#1}}\caption{#2}\label{#3}\end{figure}}
+\tikzset{
+  boite/.style={draw=nuit,fill=lagune,rounded corners=1pt,align=center,font=\sffamily\small,minimum height=9mm,inner sep=5pt},
+  forte/.style={boite,fill=bleu,text=white,draw=bleu},
+  or/.style={boite,fill=jaune!35,draw=jaune!80!black},
+  test/.style={draw=nuit,fill=white,diamond,aspect=2.3,align=center,font=\sffamily\small,inner sep=1pt},
+  fl/.style={-{Stealth[length=2.4mm]},thick,draw=nuit},
+  mot/.style={font=\sffamily\footnotesize,fill=white,inner sep=1.5pt}}
 
 \begin{document}
 \begin{titlepage}
-\setlength{\parindent}{0pt}\raggedright
-\sffamily
+\setlength{\parindent}{0pt}\raggedright\sffamily
 {\large Université Cheikh Anta Diop de Dakar\\École Supérieure Polytechnique\\Département Génie Informatique\par}
-\vspace{5cm}
+\vspace{4cm}
 {\color{jaune}\rule{3cm}{5pt}\par}\vspace{0.6cm}
-{\fontsize{34}{38}\selectfont\bfseries\color{bleu} Jokko RAN\par}\vspace{0.5cm}
+{\fontsize{36}{40}\selectfont\bfseries\color{bleu} Jokko RAN\par}\vspace{0.5cm}
 {\LARGE Conception et réalisation d'un outil de planification de l'interface radio pour les réseaux LTE\par}\vspace{0.4cm}
 {\large Application au département de Dakar\par}
 \vfill
@@ -33,140 +52,331 @@
 {\large Décembre 2026}
 \end{titlepage}
 
-\section*{Résumé}
-Jokko RAN est une application web qui planifie l'interface radio d'un réseau LTE, du bilan de liaison au plan de PCI. Nous l'appliquons au département de Dakar, qui compte 1\,278\,469 habitants sur 82~km².
+\pagenumbering{roman}
+\chapter*{Résumé}\markboth{Résumé}{}
+Jokko RAN est une application web de planification radio LTE. Elle part d'une zone, d'un trafic et de paramètres radio. Elle produit un réseau complet : position des sites, orientation des antennes, bandes par site, plan de PCI, coût et fichiers d'échange. Elle peut aussi partir d'un réseau en service et proposer seulement les sites qui manquent.
 
-Sur la bande 800~MHz, l'outil couvre 95~\% de la population avec 107 sites, contre 130 pour un motif hexagonal régulier, soit 18~\% de sites en moins. Le réglage automatique des azimuts et des tilts porte ensuite cette part à 98,2~\% et augmente l'efficacité spectrale de 12~\%. Le calcul montre aussi que 10~MHz dans cette bande suffisent à couvrir Dakar, mais pas à écouler le trafic supposé : 180 cellules sur 321 restent surchargées.
-
-La validation repose sur 28 tests automatiques. La calibration sur des mesures de terrain est programmée et testée sur des données synthétiques ; la campagne à Dakar reste à faire.
-
-\tableofcontents
-\newpage
-
-\section{Analyse des besoins}
-\subsection{Problème posé}
-Planifier l'interface radio, c'est répondre à quatre questions : combien de sites, où les placer, comment orienter les antennes, et quelle identité donner à chaque cellule. Les outils professionnels comme Atoll y répondent, mais ils sont sous licence et leurs algorithmes ne sont pas visibles. Notre outil est ouvert, fonctionne dans un navigateur et montre ses calculs.
-
-\subsection{Exigences retenues}
+Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec des données ouvertes : population de l'ANSD, plan, relief et occupation du sol de l'ANAT, fonds OpenStreetMap. Le trafic correspond à un opérateur qui détient 23,5~\% du marché. Quatre résultats ressortent :
 \begin{itemize}
-\item Saisir les paramètres radio, de trafic et de coût, avec des valeurs par défaut réalistes.
-\item Calculer les bilans de liaison montant et descendant, le rayon de cellule et le nombre de sites.
-\item Placer les sites automatiquement, puis permettre à l'ingénieur de les déplacer à la main.
-\item Afficher RSRP, SINR, débit, probabilité de service et cellule serveuse sur une carte.
-\item Produire un plan de PCI sans collision ni confusion.
-\item Corriger le modèle de propagation à partir de mesures.
-\item Exporter les sites et imprimer un rapport.
+\item À 800~MHz, 81 sites suffisent pour couvrir 95~\% de la population, contre 113 pour un motif hexagonal régulier (28~\% de moins).
+\item La couverture ne suffit pas. Avec une seule bande de 10~MHz, 203 cellules sur 300 sont saturées à l'heure chargée.
+\item En ajoutant la bande de 1800~MHz puis des sites là où le trafic déborde, l'outil arrive à 158 sites et aucune cellule saturée.
+\item Le plan de PCI ne contient ni collision ni confusion sur les trois bandes étudiées.
 \end{itemize}
+Quarante-deux tests automatiques contrôlent le moteur de calcul. Les prédictions n'ont pas encore été comparées à des mesures de terrain. L'outil sait exploiter un relevé, et la campagne est la prochaine étape.
 
-\subsection{Zone d'étude}
-Les limites des quatre arrondissements viennent de geoBoundaries~\cite{geob}. La population est celle du recensement de 2023~\cite{ansd}, regroupée par arrondissement (tableau~\ref{tab:zone}). La zone est découpée en 8\,201 mailles de 100~m.
+\renewcommand{\contentsname}{Table des matières}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
 
-\begin{table}[H]\centering
-\caption{Zone d'étude}\label{tab:zone}
-\begin{tabular}{lrrr}
-\toprule Arrondissement & Population & Surface (km²) & Densité (hab/km²)\\ \midrule
-Almadies & 276\,196 & 31{,}8 & 8\,680\\
-Grand Dakar & 331\,046 & 19{,}0 & 17\,409\\
-Parcelles Assainies & 472\,699 & 15{,}5 & 30\,409\\
-Plateau & 198\,528 & 15{,}5 & 12\,784\\
-\midrule Total & 1\,278\,469 & 81{,}9 & 15\,609\\
-\bottomrule\end{tabular}\end{table}
+\chapter{Contexte et besoins}
+\section{Le problème de l'opérateur}
+Un opérateur mobile qui étend son réseau doit répondre à cinq questions, dans cet ordre :
+\begin{enumerate}
+\item Combien de sites faut-il pour couvrir la zone et écouler le trafic ?
+\item Où les placer, en tenant compte de ceux qui existent déjà ?
+\item Comment orienter les antennes pour limiter l'interférence ?
+\item Quelles bandes installer sur chaque site ?
+\item Combien cela coûte-t-il, et que se passe-t-il si un site tombe en panne ?
+\end{enumerate}
+Une erreur à ce stade se paie longtemps : un pylône mal placé ne se déplace pas.
 
-\section{Conception}
-\subsection{Architecture}
-Le moteur de calcul et l'interface sont séparés. Le moteur ne connaît ni la page ni la carte : on peut le tester seul et rejouer les scénarios en ligne de commande.
+\section{Le marché sénégalais}
+Fin 2025, le Sénégal comptait 23,9~millions d'abonnés mobiles. Orange détenait 57,0~\% du marché, Yas 23,5~\% et Expresso 14,1~\%~\cite{artp25}. La consommation moyenne était de 4,3~Go par utilisateur et par mois au premier trimestre 2025~\cite{osiris}. La 4G atteint 97~\% de la population selon la GSMA~\cite{gsma}. L'enjeu n'est donc plus seulement de couvrir. Il est d'absorber un trafic qui augmente, en particulier à Dakar.
 
-\begin{table}[H]\centering
-\caption{Modules du moteur}
-\begin{tabularx}{\linewidth}{lX}
-\toprule Module & Rôle\\ \midrule
-\texttt{geo} & Projection locale, maillage, réseau hexagonal\\
-\texttt{propagation} & Okumura-Hata, COST 231-Hata, 3GPP UMa\\
-\texttt{bilan} & Bilans de liaison, marge de masque, dimensionnement\\
-\texttt{couverture} & RSRP, SINR, débit, charge des cellules\\
-\texttt{placement} & Choix des sites, réglage des antennes\\
-\texttt{pci} & Graphe de voisinage et plan de PCI\\
-\texttt{calibration} & Ajustement du modèle sur mesures\\
-\texttt{export} & Coûts, CSV, GeoJSON, fichier de projet\\
+\section{Les outils existants}
+\begin{table}[H]\centering\small
+\caption{Position de Jokko RAN par rapport à un outil professionnel}\label{tab:atoll}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule & Atoll (Forsk) & Jokko RAN\\ \midrule
+Technologies & GSM, UMTS, LTE, 5G & LTE\\
+Accès & Licence commerciale, poste de travail & Code ouvert, navigateur\\
+Propagation & Nombreux modèles, dont des modèles à rayons & Trois modèles statistiques, relief par diffraction\\
+Placement des sites & Module ACP, sélection de sites & Algorithme glouton avec garantie mathématique\\
+PCI & Allocation automatique & Coloration de graphe\\
+Calibration & Oui & Oui, à deux paramètres\\
+Algorithmes & Non publiés dans le détail & Lisibles et testés\\
 \bottomrule\end{tabularx}\end{table}
+Atoll est une référence du métier~\cite{atoll} et reste indispensable pour un plan définitif. Jokko RAN vise un autre moment : l'étude rapide d'un scénario, la vérification d'une proposition, la formation. Il exporte ses résultats pour les reprendre dans Atoll, QGIS ou Google Earth.
 
-\subsection{Choix techniques}
-L'application est écrite en JavaScript, sans étape de compilation. Tous les calculs se font dans le navigateur : il n'y a pas de serveur à maintenir et un hébergement statique suffit. La carte utilise Leaflet. Git suit les versions, et GitHub Actions lance les tests avant chaque déploiement.
+\section{Utilisateurs et exigences}
+\begin{table}[H]\centering\small
+\caption{Exigences fonctionnelles et réponse apportée}
+\begin{tabularx}{\linewidth}{lXl}
+\toprule Utilisateur & Besoin & Étape de l'outil\\ \midrule
+Ingénieur planification & Dimensionner puis placer des sites & Dimensionnement, Placement\\
+Ingénieur planification & Compléter un réseau en service & Zone, Placement\\
+Ingénieur optimisation & Repérer interférence et cellules saturées & Qualité, Capacité\\
+Ingénieur optimisation & Refaire un plan de PCI & PCI\\
+Ingénieur terrain & Vérifier un profil entre un site et un point & Fiche de site\\
+Ingénieur mesures & Recaler le modèle sur un relevé & Mesures\\
+Direction technique & Comparer des scénarios et leur coût & Bilan\\
+\bottomrule\end{tabularx}\end{table}
+Exigences non fonctionnelles : fonctionner sans installation, rester utilisable sans connexion pendant une démonstration, répondre en quelques secondes, et montrer d'où vient chaque donnée.
 
-\subsection{Interface}
-Le bandeau suit l'ordre de travail de l'ingénieur : hypothèses, dimensionnement, placement, qualité, PCI, mesures, bilan. La carte reste visible à chaque étape (figure~\ref{fig:dim}).
+\chapter{Conception}
+\section{Principe général}
+La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface correspond à une boîte, et l'ingénieur peut revenir en arrière à tout moment.
 
 \begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{figures/ecran-dimensionnement.png}
-\caption{Étape de dimensionnement. Le fond de carte OpenStreetMap s'ajoute quand l'application est en ligne.}\label{fig:dim}
+\begin{tikzpicture}[node distance=7mm and 9mm]
+\node[or] (d) {Zone, population,\\relief, réseau existant};
+\node[or,right=of d] (h) {Hypothèses radio\\et trafic};
+\node[boite,right=of h] (dim) {Dimensionnement\\nombre de sites};
+\node[forte,below=12mm of dim] (pl) {Placement\\glouton};
+\node[forte,left=of pl] (rg) {Réglage des\\azimuts et tilts};
+\node[forte,left=of rg] (cap) {Seconde bande\\et densification};
+\node[boite,below=12mm of cap] (q) {Qualité, pannes,\\charges};
+\node[forte,right=of q] (pci) {Plan de PCI};
+\node[boite,right=of pci] (b) {Bilan, coût,\\exports};
+\node[or,below=10mm of pci] (m) {Mesures de terrain};
+\draw[fl] (d)--(h); \draw[fl] (h)--(dim); \draw[fl] (dim)--(pl); \draw[fl] (pl)--(rg); \draw[fl] (rg)--(cap);
+\draw[fl] (cap)--(q); \draw[fl] (q)--(pci); \draw[fl] (pci)--(b);
+\draw[fl,dashed] (m.east) -| ($(b.east)+(14mm,0)$) |- node[mot,pos=0.25,rotate=90]{calibration} ($(h.north)+(0,5mm)$) -- (h.north);
+\end{tikzpicture}
+\caption{Enchaînement des étapes. En jaune les données d'entrée, en bleu les optimisations.}\label{fig:flux}
 \end{figure}
 
-\section{Modèles et algorithmes}
-\subsection{Propagation}
-L'outil propose trois modèles. Okumura-Hata~\cite{hata} et COST~231~\cite{cost} sont établis pour des distances de plus de 1~km. Or les cellules de Dakar ont un rayon de 350 à 720~m. Nous retenons donc par défaut le modèle urbain UMa du 3GPP~\cite{tr38901}, valable de 10~m à 5~km. Ce modèle est défini pour une antenne à 25~m ; nous l'appliquons à 30~m, une approximation. L'outil avertit l'utilisateur quand un modèle sort de son domaine.
+\section{Architecture logicielle}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=4mm and 5mm]
+\node[boite,minimum width=33mm] (app) {\texttt{app.js}\\actions, événements};
+\node[boite,right=of app,minimum width=33mm] (pan) {\texttt{panneaux.js}\\contenu des étapes};
+\node[boite,right=of pan,minimum width=33mm] (car) {\texttt{carte.js}\\Leaflet, couches};
+\node[boite,below=of app,minimum width=33mm] (et) {\texttt{etat.js}\\état partagé};
+\node[boite,right=of et,minimum width=33mm] (gr) {\texttt{graphiques.js}\\courbes, coupe};
+\node[boite,right=of gr,minimum width=33mm] (en) {\texttt{enligne.js}\\relief, pylônes};
+\node[draw=bleu,thick,fit=(app)(car)(et)(en),inner sep=7pt,label={[font=\sffamily\bfseries\small,text=bleu]above:Interface}] (ui) {};
+\node[boite,below=22mm of et,minimum width=33mm] (geo) {\texttt{geo}, \texttt{relief}\\maillage, terrain};
+\node[boite,right=of geo,minimum width=33mm] (pro) {\texttt{propagation}, \texttt{bilan}\\modèles, liaison};
+\node[boite,right=of pro,minimum width=33mm] (cou) {\texttt{couverture}\\RSRP, SINR, charge};
+\node[boite,below=of geo,minimum width=33mm] (pla) {\texttt{placement}, \texttt{reseau}\\sites, capacité};
+\node[boite,right=of pla,minimum width=33mm] (pci) {\texttt{pci}\\graphe, coloration};
+\node[boite,right=of pci,minimum width=33mm] (io) {\texttt{import}, \texttt{export},\\\texttt{calibration}};
+\node[draw=bleu,thick,fit=(geo)(cou)(pla)(io),inner sep=7pt,label={[font=\sffamily\bfseries\small,text=bleu,xshift=-40mm]above:Moteur de calcul}] (mo) {};
+\node[or,below=9mm of pla,minimum width=33mm] (do) {Données embarquées\\ANSD, ANAT, OCHA};
+\node[or,right=of do,minimum width=33mm] (te) {42 tests};
+\node[or,right=of te,minimum width=33mm] (sc) {Scénarios du rapport};
+\draw[fl] (ui.south)--node[mot,pos=0.35]{appels de fonctions}(mo.north -| ui.south);
+\draw[fl] (do)--(do |- mo.south); \draw[fl] (te)--(te |- mo.south); \draw[fl] (sc)--(sc |- mo.south);
+\end{tikzpicture}
+\caption{Architecture. Le moteur ignore tout de l'interface, ce qui permet de le tester seul.}\label{fig:archi}
+\end{figure}
+
+Trois décisions structurent le logiciel.
+
+\paragraph{Tout calculer dans le navigateur.} Il n'y a pas de serveur. L'hébergement est gratuit et les données de l'opérateur ne quittent pas son poste. En contrepartie, la taille de la zone est limitée : au-delà de 12\,000 mailles, l'outil agrandit le pas de la grille.
+
+\paragraph{Séparer le moteur de l'interface.} Le même code sert dans la page, dans les tests et dans les scénarios de ce rapport. Un chiffre du rapport est donc un chiffre de l'outil.
+
+\paragraph{N'ajouter aucune dépendance de calcul.} Seule la bibliothèque de cartographie Leaflet est utilisée. Les algorithmes sont écrits dans le projet, en JavaScript, sans étape de compilation.
+
+\section{Données}
+\begin{table}[H]\centering\small
+\caption{Données utilisées et leur origine}\label{tab:donnees}
+\begin{tabularx}{\linewidth}{lXl}
+\toprule Donnée & Source & Accès\\ \midrule
+Population par commune & ANSD, recensement RGPH-5 de 2023~\cite{ansd} & embarquée\\
+Limites des arrondissements & geoBoundaries, OCHA~\cite{geob} & embarquée\\
+Rues, bâti, aéroport, port, eau & ANAT, base topographique au 1/200\,000~\cite{anat} & embarquée\\
+Courbes de niveau, points cotés & ANAT, même feuille (ND-28-XIII) & embarquée\\
+Relief plus fin & AWS Terrain Tiles, dont SRTM~\cite{terrain} & en ligne\\
+Fonds de carte & OpenStreetMap, OpenTopoMap, Sentinel-2~\cite{osm} & en ligne\\
+Pylônes cartographiés & OpenStreetMap, par l'API Overpass & en ligne\\
+Cellules observées & OpenCelliD~\cite{ocid}, fichier fourni par l'utilisateur & import\\
+\bottomrule\end{tabularx}\end{table}
+
+\subsection{Répartir la population}
+Le recensement donne la population par commune, pas par rue. Nous disposons des limites des quatre arrondissements. Répartir les habitants uniformément en mettrait sur les pistes de l'aéroport. Nous retirons donc l'aéroport, les zones industrielles, les espaces boisés ou cultivés, les cimetières et l'eau, puis nous répartissons chaque arrondissement sur sa surface bâtie. La surface habitée tombe ainsi de 82 à 54~km².
+
+\ecran{ecran-zone.jpg}{Étape Zone. La couche Population fait apparaître l'aéroport, le port et la forêt de Hann, sans habitants.}{fig:zone}
+
+\subsection{Reconstruire le relief}
+Les courbes de niveau et le trait de côte de l'ANAT sont interpolés sur une grille d'environ 55~m. Pour contrôler le résultat, nous avons refait l'interpolation sans les 25 points cotés de la feuille, puis comparé : l'écart quadratique moyen est de 4,1~m et le biais de $-1{,}4$~m. Les sommets étroits sont rabotés : les Mamelles culminent à 76~m dans la grille de calcul, moins qu'en réalité. Le relief en ligne est plus fin.
+
+\chapter{Modèles et algorithmes}
+\section{Propagation}
+\subsection{Choix du modèle}
+L'outil propose Okumura-Hata~\cite{hata}, COST~231-Hata~\cite{cost} et le modèle urbain UMa du 3GPP~\cite{tr38901}. Les deux premiers sont établis pour plus de 1~km. Or les cellules de Dakar ont un rayon de 350 à 720~m. Nous retenons donc UMa, valable de 10~m à 5~km. Il est défini pour une antenne à 25~m ; nous l'appliquons à 30~m, une approximation. L'outil avertit l'utilisateur quand un modèle sort de son domaine.
 
 L'affaiblissement moyen pondère les cas avec et sans visibilité directe :
-\begin{equation}
-L(d) = P_{\mathrm{LOS}}(d)\,L_{\mathrm{LOS}}(d) + \bigl(1-P_{\mathrm{LOS}}(d)\bigr)\,L_{\mathrm{NLOS}}(d),
-\end{equation}
-\begin{equation}
+\begin{gather}
+L(d) = P_{\mathrm{LOS}}(d)\,L_{\mathrm{LOS}}(d) + \bigl(1-P_{\mathrm{LOS}}(d)\bigr)\,L_{\mathrm{NLOS}}(d),\\
 L_{\mathrm{NLOS}} = \max\bigl(L_{\mathrm{LOS}},\; 13{,}54 + 39{,}08\log_{10} d_{3D} + 20\log_{10} f - 0{,}6\,(h_m-1{,}5)\bigr),
-\end{equation}
-avec $d_{3D}$ en mètres et $f$ en GHz. Le diagramme d'antenne à trois secteurs est celui du 3GPP~\cite{tr36814}.
+\end{gather}
+avec $d_{3D}$ en mètres et $f$ en GHz. Le diagramme d'antenne à trois secteurs est celui du 3GPP~\cite{tr36814} : 70° d'ouverture horizontale, 10° verticale.
 
-\subsection{Bilan de liaison}
-Le RSRP est la puissance reçue sur un élément de ressource. Pour une bande de $N_{RB}$ blocs, la PIRE par élément vaut
+\subsection{Effet du relief}
+Entre le site et le mobile, on cherche l'obstacle qui s'élève le plus au-dessus du rayon direct. S'il dépasse le rayon de $h$ mètres, à $d_1$ et $d_2$ des extrémités, la recommandation UIT-R P.526~\cite{p526} donne
+\begin{gather}
+v = h\sqrt{\frac{2}{\lambda}\left(\frac1{d_1}+\frac1{d_2}\right)},\\
+J(v) = 6{,}9 + 20\log_{10}\!\left(\sqrt{(v-0{,}1)^2+1}+v-0{,}1\right)\dB .
+\end{gather}
+Le modèle UMa contient déjà l'effet moyen des bâtiments. Pour ne pas compter deux fois l'obstruction, nous ajoutons seulement $J(v)-J(0)$, c'est-à-dire ce qui dépasse la perte d'un rayon rasant. La courbure terrestre est prise en compte avec un rayon équivalent de 4/3.
+
+\ecran{ecran-profil.jpg}{Profil de terrain entre un site ajouté à Ouakam et un point derrière les Mamelles. L'ellipse jaune est la première zone de Fresnel.}{fig:profil}
+
+\section{Bilan de liaison}
+\subsection{Calcul}
+Le RSRP est la puissance reçue sur un élément de ressource. Pour $N_{RB}$ blocs, la PIRE par élément vaut
 \begin{equation}
 \mathrm{PIRE}_{RE} = P_{tx} - 10\log_{10}(12\,N_{RB}) + G - L_c .
 \end{equation}
-Avec 46~dBm, 50 blocs, 17~dBi et 2~dB de pertes, on obtient 33,2~dBm. On exige $-110$~dBm au mobile, avec 15~dB de pénétration et une marge de masque
+La marge de masque garantit le service malgré les variations locales du signal : $M=\sigma\,\Phi^{-1}(p)$. La formule de Jakes~\cite{jakes} relie ensuite la probabilité en bord à la probabilité sur la surface.
+
+\subsection{Exemple chiffré à 800~MHz}
+\begin{table}[H]\centering\small
+\caption{Bilan de liaison avec les hypothèses par défaut}\label{tab:bilan}
+\begin{tabular}{llrr}
+\toprule Ligne & Détail & Descendant & Montant\\ \midrule
+Puissance & par secteur, par mobile & 46,0 dBm & 23,0 dBm\\
+Répartition & 600 sous-porteuses & $-27{,}8$ dB & \\
+Gain d'antenne & station de base & 17,0 dBi & 17,0 dBi\\
+Pertes de câbles & & $-2{,}0$ dB & $-2{,}0$ dB\\
+Sensibilité & RSRP visé, 256 kbit/s sur 4 RB & $-110{,}0$ dBm & $-111{,}6$ dBm\\
+Pénétration & service en intérieur & $-15{,}0$ dB & $-15{,}0$ dB\\
+Marge de masque & $8\dB$, 75 \% en bord & $-5{,}4$ dB & $-5{,}4$ dB\\ \midrule
+Perte admissible & & \textbf{122,8 dB} & \textbf{129,2 dB}\\
+\bottomrule\end{tabular}\end{table}
+Le lien descendant limite la portée. Une perte de 122,8~dB correspond à un rayon de 724~m avec le modèle UMa. Un site à trois secteurs couvre $\frac{9\sqrt3}{8}R^2 = 1{,}02$~km². En extérieur, il faut garantir un RSRP moyen de $-110+15+5{,}4 = -89{,}6$~dBm. C'est le seuil utilisé dans toute la suite.
+
+\ecran{ecran-dimensionnement.jpg}{Étape Dimensionnement : nombre de sites par arrondissement et bilan de liaison.}{fig:dim}
+
+\section{Débit et charge des cellules}
+Le débit suit la formule de Shannon atténuée du 3GPP~\cite{tr36942} : $\eta = 0{,}6\log_2(1+\mathrm{SINR})$, avec un plafond de 4,4~bit/s/Hz.
+
+Le SINR dépend de la charge des voisines, et la charge dépend du SINR. En notant $\rho_i$ la charge de la cellule $i$, $D_u$ la demande de la maille $u$ et $B$ la bande utile :
 \begin{equation}
-M = \sigma\,\Phi^{-1}(p),
+\rho_i = \sum_{u\in\mathcal{U}_i}\frac{D_u}{B\;\eta\!\left(\dfrac{P_{iu}}{N+\sum_{j\neq i}\rho_j P_{ju}}\right)} .\label{eq:charge}
 \end{equation}
-soit 5,4~dB pour $\sigma=8\dB$ et $p=75~\%$ en bord de cellule. La formule de Jakes~\cite{jakes} donne alors environ 91~\% sur la surface. Le RSRP moyen extérieur à garantir est donc de $-89{,}6$~dBm.
+Cette application est monotone et scalable au sens de Yates~\cite{yates,siomina}. Si un point fixe existe, il est unique et l'itération y converge depuis n'importe quel départ. Pour l'interférence, la charge est plafonnée à 100~\%, ce qui assure l'existence. La charge brute reste affichée : à 150~\%, une cellule refuse un tiers de sa demande. Un test vérifie que les départs à 0 et à 100~\% donnent le même résultat.
 
-\subsection{Débit et charge des cellules}
-Le débit suit la formule de Shannon atténuée du 3GPP~\cite{tr36942}, avec $\alpha=0{,}6$, un plafond de 4,4~bit/s/Hz et une coupure à $-10\dB$.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=9mm]
+\node[or] (a) {Charges de départ : 70 \%};
+\node[boite,right=of a] (b) {Interférence\\sur chaque maille};
+\node[boite,right=of b] (c) {SINR, efficacité,\\nouvelles charges};
+\node[test,right=of c] (d) {écart\\$< 0{,}1$ \% ?};
+\node[forte,below=9mm of d] (e) {Charges finales};
+\draw[fl] (a)--(b);\draw[fl] (b)--(c);\draw[fl] (c)--(d);\draw[fl] (d)--node[mot]{oui}(e);
+\draw[fl] (d.north) -- ++(0,6mm) -| node[mot,pos=0.25]{non}(b.north);
+\end{tikzpicture}
+\caption{Résolution des charges couplées. La convergence demande de 6 à 13 itérations dans nos scénarios.}
+\end{figure}
 
-L'interférence reçue dépend de la charge des voisines, qui dépend elle-même de l'interférence. En notant $\rho_i$ la charge de la cellule $i$, $D_u$ la demande de la maille $u$ et $B$ la bande utile, on résout
-\begin{equation}
-\rho_i = \sum_{u\in\mathcal{U}_i}\frac{D_u}{B\;\eta\!\left(\dfrac{P_{iu}}{N+\sum_{j\neq i}\rho_j P_{ju}}\right)} .
-\end{equation}
-Cette application est monotone et scalable au sens de Yates~\cite{yates,siomina} : si un point fixe existe, il est unique et l'itération y converge. En plafonnant à 1 la charge utilisée pour l'interférence, il existe toujours. Nos calculs convergent en 8 à 10 itérations.
+\section{Placement des sites}
+\subsection{Formulation}
+On cherche l'ensemble $S$ de $K$ sites qui maximise la population couverte $f(S)$, parmi 772 emplacements espacés de 350~m. C'est un problème de couverture maximale, NP-difficile. Tester tous les choix de 81 sites est hors de portée.
 
-\subsection{Placement des sites}
-On cherche l'ensemble $S$ de $K$ sites qui maximise la population couverte $f(S)$. C'est un problème de couverture maximale, NP-difficile. Mais $f$ est monotone et sous-modulaire : ajouter un site apporte d'autant moins que le réseau est déjà dense. L'algorithme glouton, qui retient à chaque étape le site au plus grand gain, garantit alors~\cite{nemhauser}
+La fonction $f$ est monotone et sous-modulaire : un site de plus apporte d'autant moins que le réseau est déjà dense. L'algorithme glouton, qui retient à chaque étape le site au plus grand gain, garantit alors~\cite{nemhauser}
 \begin{equation}
 f(S_{\text{glouton}}) \;\geq\; \left(1-\frac1e\right) f(S^\star_K).
 \end{equation}
-Comme les gains ne font que décroître, un gain ancien est un majorant. On ne réévalue donc que les candidats en tête de liste~\cite{minoux}. À 800~MHz, cela demande 2\,540 évaluations au lieu de plus de 76\,000.
 
-La sous-modularité fournit aussi un minimum. Pour tout ensemble $S$ déjà choisi, $K$ sites couvrent au plus $f(S)$ plus la somme des $K$ plus grands gains restants~\cite{leskovec}. Le plus petit $K$ qui permet à cette borne d'atteindre la cible est un nombre de sites en dessous duquel aucune solution n'existe sur nos candidats.
+\subsection{Un exemple à la main}
+Trois emplacements couvrent des quartiers A, B, C et D, de 40, 30, 20 et 10 (milliers d'habitants). Le site 1 couvre A et B (70), le site 2 couvre B et C (50), le site 3 couvre C et D (30). L'algorithme prend le site 1. Le gain du site 2 n'est plus que de 20, car B est déjà servi. Celui du site 3 reste de 30. Il est donc choisi, et les deux sites couvrent toute la population. Choisir les deux plus gros sites (1 et 2) aurait donné 90 au lieu de 100.
 
-\subsection{Réglage des antennes}
-Une recherche locale essaie de tourner chaque secteur (30, 15, puis 10 degrés) et de changer son tilt de 2 degrés. Elle garde un changement s'il augmente l'efficacité spectrale moyenne de la population, avec une pénalité pour chaque habitant qui passe sous le seuil de RSRP.
+\subsection{Accélération et minimum prouvé}
+Comme un gain ne fait que décroître, un gain ancien est un majorant. On ne réévalue donc que le candidat en tête de liste~\cite{minoux}. À 800~MHz, 2\,152 évaluations suffisent, contre plus de 58\,000 en recalculant tout.
 
-\subsection{Plan de PCI}
-Un PCI s'écrit $3N_1+N_2$, avec $N_1\in\{0,\dots,167\}$ et $N_2\in\{0,1,2\}$. Deux cellules voisines doivent avoir des PCI différents (pas de collision), et deux voisines d'une même cellule aussi (pas de confusion). On veut également éviter un même reste modulo 3, qui donne la même séquence PSS, et modulo 30.
+La sous-modularité donne aussi une borne~\cite{leskovec}. Pour tout ensemble $S$ déjà choisi, $K$ sites couvrent au plus $f(S)$ plus la somme des $K$ plus grands gains restants. On en déduit un nombre de sites en dessous duquel aucun placement sur ces candidats n'atteint la cible.
 
-Nous procédons en deux temps :
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=7mm and 12mm]
+\node[or] (a) {Pixels couverts par chaque candidat,\\relief compris, moins les sites en service};
+\node[boite,below=of a] (b) {Trier par gain};
+\node[test,below=of b] (c) {gain du premier\\à jour ?};
+\node[boite,right=of c] (d) {Recalculer son gain,\\le reclasser};
+\node[boite,below=of c] (e) {Ajouter le site};
+\node[test,below=of e] (f) {cible\\atteinte ?};
+\node[forte,below=of f] (g) {Réseau et minimum prouvé};
+\draw[fl] (a)--(b);\draw[fl] (b)--(c);\draw[fl] (c)--node[mot]{non}(d);\draw[fl] (d.north) |- (b.east);
+\draw[fl] (c)--node[mot]{oui}(e);\draw[fl] (e)--(f);\draw[fl] (f)--node[mot]{oui}(g);
+\draw[fl] (f.west) -- ++(-14mm,0) |- node[mot,pos=0.25]{non}(c.west);
+\end{tikzpicture}
+\caption{Algorithme glouton paresseux}
+\end{figure}
+
+\subsection{Trois options utiles sur le terrain}
+\begin{description}
+\item[Garder le réseau en service.] Les pixels déjà couverts sont marqués au départ. L'algorithme ne propose que des compléments.
+\item[Compter les lieux sans habitants.] L'aéroport et le port n'ont pas d'habitants mais beaucoup d'usagers. L'option donne 25~\% du poids de l'objectif à la surface. Elle est active par défaut dans l'interface.
+\item[Réutiliser des pylônes.] Les pylônes trouvés dans OpenStreetMap peuvent être ajoutés aux candidats.
+\end{description}
+
+\section{Réglage des antennes}
+Une recherche locale essaie de tourner chaque secteur (30, 15, puis 10 degrés) et de changer son tilt de 2 degrés. Elle garde un changement s'il augmente l'efficacité spectrale moyenne de la population, avec une pénalité pour chaque habitant qui passe sous le seuil. Seuls les pixels touchés sont recalculés. Les sites en service ne sont jamais modifiés.
+
+\ecran{ecran-placement.jpg}{Étape Placement : courbe de l'objectif, comparaison avec un réseau régulier et effet du réglage.}{fig:placement}
+
+\section{Capacité}
+\subsection{Seconde bande}
+Un site saturé reçoit une bande haute. Un usager y passe dès que son RSRP suffit en intérieur, sinon il reste sur la bande basse. Les deux bandes ne s'interfèrent pas : l'équation~\eqref{eq:charge} est résolue pour chacune. Les sites sont équipés par lots, en commençant par les plus chargés, et tout est recalculé après chaque lot.
+
+\subsection{Densification}
+Si la saturation persiste, il faut des sites. Une cellule chargée à $\rho>1$ refuse la fraction $1-1/\rho$ de sa demande. Cet excédent, réparti sur ses mailles, forme une carte du trafic refusé. L'outil place un site là où l'excédent est le plus concentré dans un rayon de 450~m, à 250~m au moins d'un site existant. Il recalcule, puis recommence.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=8mm]
+\node[boite] (a) {Charges des\\deux bandes};
+\node[test,right=of a] (b) {cellules\\saturées ?};
+\node[boite,right=11mm of b] (c) {Carte du\\trafic refusé};
+\node[forte,right=of c] (d) {Ajouter un lot\\de sites};
+\node[boite,below=8mm of b] (e) {Réseau final};
+\draw[fl] (a)--(b);\draw[fl] (b)--node[mot]{oui}(c);\draw[fl] (c)--(d);\draw[fl] (b)--node[mot]{non}(e);
+\draw[fl] (d.north) -- ++(0,7mm) -| (a.north);
+\end{tikzpicture}
+\caption{Boucle de densification}
+\end{figure}
+
+\section{Plan de PCI}
+Un PCI s'écrit $3N_1+N_2$, avec $N_1\in\{0,\dots,167\}$ et $N_2\in\{0,1,2\}$. Quatre défauts sont à éviter (figure~\ref{fig:pci}).
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[c/.style={circle,draw=nuit,fill=lagune,minimum size=11mm,font=\sffamily\small}]
+\node[c] (a) at (0,0) {12};\node[c] (b) at (1.8,0) {12};\draw[thick] (a)--(b);\node[font=\sffamily\small] at (0.9,-1) {Collision};
+\node[c] (d) at (4,0) {12};\node[c] (e) at (5.8,0) {40};\node[c] (f) at (7.6,0) {12};\draw[thick] (d)--(e)--(f);\node[font=\sffamily\small] at (5.8,-1) {Confusion};
+\node[c] (g) at (9.8,0) {12};\node[c] (h) at (11.6,0) {15};\draw[thick] (g)--(h);\node[font=\sffamily\small] at (10.7,-1) {Conflit mod 3};
+\node[c] (i) at (13.6,0) {12};\node[c] (j) at (15.4,0) {42};\draw[thick] (i)--(j);\node[font=\sffamily\small] at (14.5,-1) {Conflit mod 30};
+\end{tikzpicture}
+\caption{Les quatre défauts d'un plan de PCI. Un trait relie deux cellules voisines.}\label{fig:pci}
+\end{figure}
+
+Deux cellules sont voisines si l'une est reçue à moins de 6~dB de l'autre sur au moins 1~\% de sa population. Le plan se fait en deux temps :
 \begin{enumerate}
-\item choisir $N_2$ : sur chaque site, on teste les six permutations des trois secteurs et on garde celle qui réduit le recouvrement entre cellules de même reste ;
-\item choisir $N_1$ : c'est une coloration de graphe~\cite{bandh}, résolue avec l'heuristique DSATUR~\cite{brelaz}. Parmi les groupes permis, on prend celui qui évite les conflits modulo 30, puis celui dont la réutilisation est la plus lointaine.
+\item \textbf{Choisir $N_2$.} Sur chaque site, on teste les six permutations des secteurs et on garde celle qui réduit le plus le recouvrement entre cellules de même reste modulo 3.
+\item \textbf{Choisir $N_1$.} C'est une coloration de graphe~\cite{bandh}, résolue avec l'heuristique DSATUR~\cite{brelaz}. Parmi les groupes permis, on évite les conflits modulo 30, puis on réutilise le plus loin possible.
 \end{enumerate}
 
-\subsection{Calibration sur mesures}
-Avec un relevé de RSRP, on ajuste par moindres carrés les coefficients $a$ et $b$ de
+\ecran{ecran-pci.jpg}{Étape PCI sur le réseau final. Chaque couleur est un secteur ; les sites équipés de deux bandes portent un point jaune.}{fig:ecranpci}
+
+\section{Pannes et exposition}
+\paragraph{Pannes.} Pour chaque maille, on compare le meilleur site au deuxième. Si le deuxième reste au-dessus du seuil, la maille est secourue. Sinon ses habitants sont comptés comme perdus en cas de panne du premier. On obtient ainsi la liste des sites critiques, ceux où une batterie supplémentaire est la plus utile.
+
+\paragraph{Exposition du public.} La distance de sécurité devant l'antenne, en champ lointain, est
+\begin{equation}
+r = \sqrt{\sum_b \frac{\mathrm{PIRE}_b}{4\pi\,S_b}},\qquad S_b = \begin{cases} f/200 & 400 \le f \le 2000~\text{MHz}\\ 10 & f > 2000~\text{MHz}\end{cases}\quad(\text{W/m}^2),
+\end{equation}
+avec les niveaux de référence de l'ICNIRP~\cite{icnirp}. On trouve 5,0~m à 800~MHz et 6,0~m avec les deux bandes.
+
+\section{Calibration sur mesures}
+Un relevé de RSRP permet d'ajuster par moindres carrés les coefficients $a$ et $b$ de
 \begin{equation}
 L'(d) = L(d) + a + b\,\log_{10}(d/100).
 \end{equation}
-Trois mesures sur quatre servent à l'ajustement. L'erreur est calculée sur le quart restant.
+Trois mesures sur quatre servent à l'ajustement. L'erreur est calculée sur le quart restant, que l'ajustement n'a pas vu.
 
-\section{Validation}
-\subsection{Tests unitaires}
-Les 28 tests passent. Le tableau~\ref{tab:tests} donne les principaux contrôles.
+\begin{figure}[H]\centering
+\fcolorbox{black!25}{white}{\includegraphics[width=0.47\linewidth]{ecran-mesures.jpg}}
+\caption{Étape Mesures. Les 400 points affichés sont \textbf{simulés}, pour montrer le fonctionnement. Ce ne sont pas des mesures faites à Dakar.}\label{fig:mesures}
+\end{figure}
 
-\begin{table}[H]\centering
+\chapter{Validation}
+\section{Tests automatiques}
+Les 42 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site n'est mis en ligne que s'ils réussissent.
+
+\begin{table}[H]\centering\small
 \caption{Principaux contrôles}\label{tab:tests}
 \begin{tabularx}{\linewidth}{lX}
 \toprule Élément & Contrôle\\ \midrule
@@ -174,112 +384,234 @@ Okumura-Hata & 126,4~dB à 1~km (900~MHz, 30~m) et 35,2~dB par décade\\
 COST 231 & 136,2~dB à 1~km (1800~MHz, 30~m, ville moyenne)\\
 UMa & Valeurs calculées à la main, continuité au point de rupture\\
 Formule de Jakes & Accord à 0,5 point avec 200\,000 tirages de Monte-Carlo\\
-Glouton & Comparé à la recherche exhaustive sur 20 petits problèmes : la garantie et le minimum de sites sont respectés\\
+Diffraction & 6,0~dB en incidence rasante, 13,9~dB pour $v=1$, rien sur terrain plat\\
+Relief & Les Mamelles sont le point haut, au bon endroit\\
+Population & Total du recensement conservé, aucun habitant sur la piste de l'aéroport\\
+Glouton & Comparé à la recherche exhaustive sur 20 petits problèmes : la garantie et le minimum sont respectés\\
 Charges & Même point fixe en partant de 0 ou de 100~\%\\
 Réglage & L'objectif ne baisse jamais et correspond à un recalcul complet\\
-PCI & Aucune collision ni confusion, et les conflits placés exprès sont détectés\\
+Densification & Saturation nulle à la fin, sites de départ conservés, écart minimal respecté\\
+Pannes & La perte annoncée est celle obtenue en retirant vraiment le site\\
+PCI & Ni collision ni confusion ; les défauts placés exprès sont détectés\\
 Calibration & Des coefficients connus sont retrouvés malgré un masque de 5~dB\\
+Imports et exports & Un réseau exporté puis réimporté est identique\\
 \bottomrule\end{tabularx}\end{table}
 
-\subsection{Hypothèses des scénarios}
-Nous comparons trois bandes : 800~MHz avec 10~MHz de largeur, puis 1800 et 2600~MHz avec 20~MHz. Les bandes 800 et 1800~MHz sont celles attribuées à Orange pour la 4G en 2016~\cite{opwatch}. Les largeurs sont des hypothèses, comme celles du trafic : 60~\% de la population équipée en 4G, 30~\% de part de marché, 3~Go par mois et par abonné, dont 7~\% du volume journalier à l'heure chargée. La demande totale est de 3,58~Gbit/s pour 230\,124 abonnés.
+L'interface a aussi été parcourue de bout en bout par un script de navigateur : toutes les étapes, les imports, les exports et les messages d'erreur. Le relief en ligne et la recherche de pylônes ont été testés avec des réponses simulées.
 
-\subsection{Dimensionnement}
-\begin{table}[H]\centering
-\caption{Nombre de sites estimé par le bilan de liaison}
+\section{Hypothèses des scénarios}
+\begin{table}[H]\centering\small
+\caption{Trafic supposé}
+\begin{tabularx}{\linewidth}{lrX}
+\toprule Paramètre & Valeur & Origine\\ \midrule
+Part de marché & 23,5 \% & Yas, fin 2025~\cite{artp25}\\
+Clients équipés en 4G & 69 \% & Rapport 4G sur total des clients de Sonatel, 2025~\cite{sonatel}\\
+Volume par abonné & 4,3 Go/mois & Moyenne nationale, début 2025~\cite{osiris}\\
+Part de l'heure chargée & 7 \% & Hypothèse\\ \midrule
+Abonnés & 207\,304 & Calcul\\
+Demande à l'heure chargée & 4,62 Gbit/s & Calcul\\
+\bottomrule\end{tabularx}\end{table}
+Ces moyennes sont nationales. Dakar consomme probablement plus, et un opérateur les remplacera par ses propres chiffres. Orange a obtenu en 2016 des fréquences dans les bandes de 800 et 1800~MHz~\cite{opwatch}. Les largeurs de 10 et 20~MHz sont des hypothèses.
+
+\section{Comparaison des bandes}
+L'objectif est ici de couvrir 95~\% de la population.
+
+\begin{table}[H]\centering\small
+\caption{Trois bandes, même objectif}\label{tab:bandes}
 \begin{tabular}{lrrr}
 \toprule & 800 MHz & 1800 MHz & 2600 MHz\\ \midrule
+Largeur de bande (MHz) & 10 & 20 & 20\\
 Rayon de cellule (m) & 724 & 417 & 352\\
-Sites pour la couverture & 83 & 243 & 341\\
-Sites pour la capacité & 135 & 69 & 69\\
-Sites retenus & 138 & 243 & 341\\
+Bilan de liaison : sites pour la couverture & 83 & 243 & 341\\
+Bilan de liaison : sites pour la capacité & 174 & 88 & 88\\ \midrule
+Motif hexagonal régulier & 113 & 293 & 392\\
+\textbf{Placement glouton} & \textbf{81} & \textbf{205} & \textbf{282}\\
+Minimum prouvé & 37 & 104 & 147\\ \midrule
+Efficacité avant réglage (bit/s/Hz) & 1,57 & 1,98 & 2,11\\
+Efficacité après réglage & 1,79 & 2,56 & 2,74\\
+Population couverte après réglage (\%) & 98,4 & 97,5 & 97,8\\
+Cellules saturées après réglage & 192 & 0 & 0\\
 \bottomrule\end{tabular}\end{table}
-Le nombre retenu est la somme, par arrondissement, du plus grand des deux besoins. À 800~MHz, il est presque partout fixé par la capacité. Aux deux autres bandes, il l'est par la couverture. Dans tous les cas, c'est le lien descendant qui limite la portée.
 
-\subsection{Placement}
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{figures/comparaison.pdf}
+\includegraphics[width=0.86\linewidth]{comparaison.pdf}
 \caption{Sites nécessaires pour couvrir 95~\% de la population. Le motif régulier est le meilleur de quatre positions.}\label{fig:comp}
 \end{figure}
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{figures/courbes.pdf}
+\includegraphics[width=0.86\linewidth]{courbes.pdf}
 \caption{Population couverte à chaque site ajouté}\label{fig:courbes}
 \end{figure}
 
-Le placement glouton économise 18~\% de sites à 800~MHz, 11~\% à 1800~MHz et 4~\% à 2600~MHz. L'écart se réduit quand le réseau se densifie, pour une raison simple : nos candidats sont espacés de 350~m. À 2600~MHz, le réseau occupe déjà la moitié des 772 emplacements et l'algorithme a peu de choix.
+Le placement automatique demande 28 à 30~\% de sites en moins que le motif régulier. L'essentiel du gain vient des zones inhabitées, que le motif régulier couvre sans le savoir. Le minimum prouvé reste loin du résultat : la borne est prudente, et nous ne pouvons pas affirmer que nos solutions sont optimales.
 
-Le minimum théorique est de 48, 134 et 187 sites selon la bande. Il est loin des 107, 277 et 393 sites obtenus : la borne est prudente, et nous ne pouvons pas affirmer que nos solutions sont optimales.
+Le réglage des antennes améliore l'efficacité spectrale de 14 à 30~\% selon la bande.
 
-Le placement demande plus de sites que le bilan de liaison (107 contre 83 pour la couverture à 800~MHz). Le bilan suppose un pavage parfait, sans effet de côte ni perte de gain entre deux secteurs.
+\section{Construire un réseau complet}
+Ce scénario suit l'ordre de l'interface, avec l'option qui compte aussi les lieux sans habitants.
 
-\subsection{Réglage des antennes}
-\begin{table}[H]\centering
-\caption{Effet du réglage des azimuts et des tilts}\label{tab:reglage}
-\begin{tabular}{lrrrrrr}
-\toprule & \multicolumn{2}{c}{800 MHz} & \multicolumn{2}{c}{1800 MHz} & \multicolumn{2}{c}{2600 MHz}\\
-& avant & après & avant & après & avant & après\\ \midrule
-Population au-dessus du seuil (\%) & 95,1 & 98,2 & 95,1 & 97,4 & 95,0 & 97,7\\
-Service en intérieur, masque compris (\%) & 93,3 & 93,2 & 92,7 & 92,3 & 91,9 & 92,4\\
-Efficacité spectrale (bit/s/Hz) & 1,55 & 1,74 & 2,62 & 3,06 & 2,74 & 3,25\\
-Débit médian (Mbit/s) & 9,4 & 10,9 & 37,4 & 45,2 & 39,6 & 48,8\\
-Débit des 5~\% les moins bien servis & 3,0 & 3,5 & 17,0 & 22,5 & 20,2 & 24,9\\
-Cellules surchargées & 214 & 180 & 0 & 0 & 0 & 0\\
+\begin{table}[H]\centering\small
+\caption{Construction du réseau, étape par étape}\label{tab:complet}
+\begin{tabular}{lrrrr}
+\toprule & Placement & Réglage & Bande 1800 & Densification\\ \midrule
+Sites & 100 & 100 & 100 & 158\\
+Sites à deux bandes & 0 & 0 & 79 & 137\\
+Population au-dessus du seuil (\%) & 97,3 & 99,2 & 99,2 & 99,6\\
+Surface au-dessus du seuil (\%) & 88,9 & 85,1 & 85,1 & 87,4\\
+Débit médian (Mbit/s) & 9,6 & 11,3 & 28,6 & 26,8\\
+Débit des 5 \% les moins servis (Mbit/s) & 3,0 & 3,5 & 4,3 & 8,8\\
+Cellules saturées & 222 & 203 & 91 & \textbf{0}\\
+Population secourue en cas de panne (\%) & 44 & 20 & 20 & 65\\
+Coût sur 5 ans (milliards de FCFA) & 11,0 & 11,0 & 12,4 & 19,8\\
 \bottomrule\end{tabular}\end{table}
-Les débits sont ceux d'un usager seul sur sa cellule. Le réglage améliore l'efficacité spectrale de 12 à 19~\%. La population au-dessus du seuil augmente aussi, mais la probabilité moyenne de service ne bouge presque pas. Le réglage fait passer le seuil à des mailles qui en étaient proches et retire un peu de marge à d'autres. Regarder un seul indicateur aurait été trompeur.
 
 \begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{figures/ecran-qualite.png}
-\caption{SINR à 800~MHz après réglage}\label{fig:sinr}
+\includegraphics[width=0.84\linewidth]{saturation.pdf}
+\caption{Cellules saturées pendant l'ajout de la seconde bande, puis de sites}\label{fig:sat}
 \end{figure}
 
-\subsection{Plan de PCI}
-\begin{table}[H]\centering
+Trois enseignements :
+\begin{itemize}
+\item \textbf{La seconde bande est l'investissement le plus rentable.} Pour 1,4~milliard de FCFA avec nos hypothèses de coût, elle fait disparaître plus de la moitié des cellules saturées et multiplie le débit médian par 2,5.
+\item \textbf{Elle ne suffit pas.} Le signal à 1800~MHz ne couvre pas les bords de cellule. Leurs usagers restent sur la bande basse et la saturent. Il faut 58 sites de plus.
+\item \textbf{Le réglage des antennes a un prix.} Il réduit le recouvrement entre sites, donc l'interférence, mais aussi la part de la population secourue en cas de panne : de 44 à 20~\%. Un opérateur soumis à des coupures d'électricité doit peser ce choix. La densification ramène cette part à 65~\%.
+\end{itemize}
+
+\ecran{ecran-capacite.jpg}{Réseau final : 158 sites, dont 137 à deux bandes, et plus aucune cellule saturée. La couche affichée est le débit possible.}{fig:capacite}
+\ecran{ecran-qualite.jpg}{Étape Qualité du même réseau, avec la liste des sites critiques. Les zones rouges sont surtout l'aéroport et le port.}{fig:qualite}
+
+\section{Plan de PCI}
+\begin{table}[H]\centering\small
 \caption{Plan séquentiel et plan optimisé}\label{tab:pci}
 \begin{tabular}{lrrrrrr}
 \toprule & \multicolumn{2}{c}{800 MHz} & \multicolumn{2}{c}{1800 MHz} & \multicolumn{2}{c}{2600 MHz}\\
 & séq. & opt. & séq. & opt. & séq. & opt.\\ \midrule
-Collisions & 0 & 0 & 2 & 0 & 1 & 0\\
-Confusions & 0 & 0 & 14 & 0 & 6 & 0\\
-Recouvrement en conflit mod 3 (\%) & 11,9 & 6,4 & 7,0 & 4,2 & 9,4 & 4,4\\
-Recouvrement en conflit mod 30 (\%) & 1,5 & 0,0 & 0,5 & 0,0 & 0,9 & 0,0\\
+Collisions & 0 & 0 & 2 & 0 & 4 & 0\\
+Confusions & 0 & 0 & 6 & 0 & 10 & 0\\
+Recouvrement en conflit mod 3 (\%) & 12,4 & 6,1 & 9,2 & 4,2 & 9,5 & 3,9\\
+Recouvrement en conflit mod 30 (\%) & 1,8 & 0,0 & 1,1 & 0,0 & 1,5 & 0,0\\
 \bottomrule\end{tabular}\end{table}
-À 800~MHz, il y a moins de sites que de groupes : le plan séquentiel suffit à éviter les collisions. À partir de 168 sites, il faut réutiliser des groupes et l'optimisation devient nécessaire. Elle réduit aussi le recouvrement modulo 3 de 40 à 53~\%.
+Tant qu'il y a moins de sites que de groupes, un plan séquentiel évite les collisions. Au-delà de 168 sites, il faut réutiliser des groupes et l'optimisation devient nécessaire. Elle divise aussi par deux environ le recouvrement modulo~3.
 
-\subsection{Temps de calcul}
-Sur un cœur, le placement prend 2 secondes, le plan de PCI moins d'une demi-seconde et le réglage des antennes de 3 à 11 secondes selon la bande.
+\section{Effet du relief}
+Nous avons placé 82 sites sans tenir compte du relief, puis évalué le même réseau avec le terrain. La population couverte ne change presque pas : 95,19~\% contre 95,17~\%. La perte dépasse 3~dB sur 1,4~\% des mailles seulement, mais elle atteint 21~dB derrière les Mamelles, et 2\,600 habitants passent sous le seuil. À Dakar, le relief est donc un problème local. Il faut le regarder site par site avec l'outil de profil. Dans une ville plus accidentée, la conclusion serait différente.
 
-\section{Discussion}
-\subsection{Que retenir pour Dakar ?}
-La bande 800~MHz couvre la ville avec le moins de sites, mais 10~MHz ne suffisent pas à l'heure chargée. Les bandes hautes ont de la capacité en réserve, au prix de 2,6 à 3,7 fois plus de sites. Cela conduit à combiner une couche basse pour la couverture et une couche haute là où la demande se concentre, en premier lieu aux Parcelles Assainies et à Grand Dakar.
+\section{Extension d'un réseau en service}
+Nous partons d'un réseau \textbf{fictif} de 40 sites en motif régulier, qui couvre 50~\% de la population. Pour atteindre 95~\%, l'outil ajoute 52 sites, soit 92 au total. Un réseau neuf en demanderait 81. Les sites déjà construits au mauvais endroit coûtent donc 11 sites de plus, mais il n'y en a que 52 à bâtir.
 
-\subsection{Limites}
+\section{Sensibilité aux hypothèses}
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{sensibilite.pdf}
+\caption{Nombre de sites pour couvrir 95~\% de la population à 800~MHz quand une seule hypothèse change}\label{fig:sensi}
+\end{figure}
+La pénétration des bâtiments pèse le plus : 52 sites à 10~dB, 131 à 20~dB. Aucune optimisation ne compense une erreur de 5~dB sur cette valeur. Le choix du modèle compte aussi, avec 62 sites pour Okumura-Hata. C'est la raison d'être de l'étape Mesures : quelques heures de relevé réduisent plus l'incertitude qu'un algorithme plus fin.
+
+\section{Temps de calcul}
+Sur un cœur de processeur, le placement prend moins d'une seconde, le plan de PCI moins de 0,3~seconde, le réglage des antennes de 2 à 8~secondes et la densification 16~secondes.
+
+\chapter{Guide d'utilisation}
+\section{Lancer l'outil}
+Il suffit d'ouvrir l'adresse du site. En local, un serveur de fichiers suffit :
+\begin{verbatim}
+git clone https://github.com/SHERLOCKSOW/jokko-ran.git
+cd jokko-ran && python3 -m http.server 8080
+\end{verbatim}
+Le travail est enregistré dans le navigateur et repris à l'ouverture suivante. Il peut aussi être sauvegardé dans un fichier.
+
+\section{Cas 1 : étudier une zone nouvelle}
+\begin{enumerate}
+\item \textbf{Zone.} Garder Dakar ou importer un GeoJSON dont chaque polygone porte un nom et une population. Charger le relief en ligne.
+\item \textbf{Hypothèses.} Choisir la bande, les équipements et la part de marché (figure~\ref{fig:hyp}).
+\item \textbf{Dimensionnement.} Lire le nombre de sites et savoir s'il est fixé par la couverture ou par la capacité.
+\item \textbf{Placement.} Placer, puis régler les antennes.
+\item \textbf{Capacité.} Ajouter la seconde bande, puis des sites si des cellules restent saturées.
+\item \textbf{PCI, Bilan.} Établir le plan, garder le scénario, exporter.
+\end{enumerate}
+
+\ecran{ecran-hypotheses.jpg}{Étape Hypothèses. Toutes les valeurs sont modifiables et la carte se met à jour.}{fig:hyp}
+
+\section{Cas 2 : compléter un réseau en service}
+\begin{enumerate}
+\item Dans \textbf{Zone}, importer la table des sites. Les colonnes minimales sont \texttt{site}, \texttt{latitude} et \texttt{longitude}. L'azimut, le tilt, la hauteur et le PCI sont lus s'ils sont présents. Sans fichier de l'opérateur, un extrait d'OpenCelliD donne des positions approchées.
+\item Dans \textbf{Placement}, laisser cochée la case qui garde les sites en service et lancer. Les sites existants apparaissent en violet, les nouveaux en bleu nuit.
+\end{enumerate}
+
+\section{Cas 3 : préparer une panne ou une visite}
+Dans \textbf{Qualité}, la liste des sites critiques donne la population qui perdrait le service. Un clic ouvre la fiche du site : on peut y simuler la panne, modifier les antennes, lire le périmètre de sécurité et tracer un profil de terrain vers un point de la carte. Chaque modification peut être annulée.
+
+\section{Exports}
+\begin{table}[H]\centering\small
+\caption{Formats d'échange}
+\begin{tabularx}{\linewidth}{lX}
+\toprule Format & Usage\\ \midrule
+CSV & Tableur, ou réimport dans Jokko RAN\\
+KML & Google Earth, visite de sites\\
+GeoJSON & QGIS et autres logiciels de cartographie\\
+Tables Atoll & Deux fichiers, sites et émetteurs, à associer aux colonnes lors de l'import\\
+Grille ESRI ASCII & Carte de RSRP dans QGIS\\
+Impression & Rapport d'étude avec carte, résultats et liste des sites\\
+\bottomrule\end{tabularx}\end{table}
+L'import dans Atoll n'a pas été testé, faute de licence.
+
+\ecran{ecran-bilan.jpg}{Étape Bilan : coût, comparaison de scénarios et exports.}{fig:bilan}
+
+\chapter{Discussion}
+\section{Ce que l'outil peut apporter à un opérateur}
 \begin{itemize}
-\item Le relief et les bâtiments ne sont pas décrits un par un. Les Mamelles, par exemple, n'apparaissent pas.
-\item La population est supposée uniforme dans chaque arrondissement, y compris sur les emprises inhabitées.
-\item Les emplacements sont théoriques : ni la disponibilité des terrains ni les sites existants ne sont pris en compte.
-\item L'outil planifie une seule bande à la fois.
-\item Les coûts par défaut sont des ordres de grandeur, pas des devis.
-\item Aucune mesure de terrain n'a encore été faite. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
+\item \textbf{Aller vite sur un avant-projet.} Un scénario complet pour Dakar prend moins d'une minute de calcul.
+\item \textbf{Discuter une proposition.} Le nombre de sites annoncé par un fournisseur peut être comparé à un calcul indépendant et lisible.
+\item \textbf{Hiérarchiser.} La courbe de placement montre ce que rapporte chaque site. La liste des sites critiques indique où renforcer l'énergie.
+\item \textbf{Garder ses données.} Rien n'est envoyé à un serveur, hormis les demandes de fonds de carte, de relief et de pylônes.
 \end{itemize}
 
-\subsection{Suite du travail}
-La priorité est la campagne de mesure. Son protocole est rédigé et se trouve dans le dossier \texttt{docs} du dépôt. Viennent ensuite la comparaison d'un scénario avec Atoll, la planification de deux bandes ensemble et l'ajout du relief.
+\section{Limites}
+\begin{itemize}
+\item Aucune mesure de terrain n'a été faite. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
+\item Les bâtiments ne sont pas modélisés un par un.
+\item La population est uniforme sur la partie bâtie de chaque arrondissement. Les déplacements de la journée, vers le Plateau par exemple, ne sont pas représentés.
+\item La base de l'ANAT est au 1/200\,000 et date d'avant 2015. L'ancien aéroport y figure comme zone inhabitée.
+\item Les emplacements sont théoriques : ni la disponibilité des terrains ni l'accord des riverains ne sont pris en compte.
+\item La transmission entre les sites et le cœur de réseau n'est pas dimensionnée.
+\item Les coûts par défaut sont des ordres de grandeur, pas des devis.
+\end{itemize}
 
-\section{Conclusion}
-Jokko RAN couvre toute la chaîne de planification demandée, avec une interface utilisable dans un navigateur. Trois points le distinguent d'un simple calculateur : un placement automatique dont la qualité est encadrée par la théorie, un plan de PCI obtenu par coloration de graphe, et un modèle de propagation qui peut être corrigé par des mesures locales.
+\section{Suite du travail}
+\begin{enumerate}
+\item Mesurer le RSRP à Dakar sur deux ou trois sites et calibrer le modèle. Le protocole est rédigé dans le dossier \texttt{docs} du dépôt.
+\item Comparer un scénario avec Atoll, à hypothèses égales.
+\item Affiner la population avec les limites des communes et des données de bâti.
+\item Dimensionner les liaisons de transmission à partir des profils de terrain déjà calculés.
+\item Étendre le moteur à la 5G, dont le modèle de propagation est déjà en place.
+\end{enumerate}
+
+\chapter*{Conclusion}\addcontentsline{toc}{chapter}{Conclusion}\markboth{Conclusion}{}
+Jokko RAN couvre la chaîne de planification radio LTE demandée, de la zone d'étude au plan de PCI, dans un navigateur et avec des données ouvertes. Trois points le distinguent d'un simple calculateur : un placement automatique dont la qualité est encadrée par la théorie, une boucle qui fait disparaître la saturation en ajoutant une bande puis des sites, et un plan de PCI obtenu par coloration de graphe.
+
+Le principal enseignement pour Dakar est que la couverture n'est plus la contrainte. À 800~MHz, moins de cent sites couvrent la population. C'est le trafic qui décide du réseau, et la perte de pénétration des bâtiments qui décide de la fiabilité du plan. La mesurer est la priorité.
 
 \section*{Outils utilisés}
-JavaScript, Leaflet, Node.js, Python (Matplotlib), \LaTeX{}, Git et GitHub Actions. Une intelligence artificielle a servi d'assistance au développement et à la rédaction, comme le module l'autorise.
+JavaScript, Leaflet, Node.js, Python (Matplotlib, Shapely, SciPy), \LaTeX{}, Git et GitHub Actions. Une intelligence artificielle a servi d'assistance au développement et à la rédaction, comme le module l'autorise.
 
-\begin{thebibliography}{99}\small
-\bibitem{geob} D. Runfola et al., « geoBoundaries: A global database of political administrative boundaries », \emph{PLoS ONE}, 15(4), e0231866, 2020.
+\begin{thebibliography}{99}\small\addcontentsline{toc}{chapter}{Références}
+\bibitem{artp25} ARTP, chiffres au 31 décembre 2025, repris par OSIRIS, « Téléphonie », \url{https://osiris.sn/telephonie-26.html}.
+\bibitem{osiris} OSIRIS, « Téléphonie et Internet au Sénégal : YAS et PROMOBILE secouent un marché longtemps dominé par ORANGE », 6 juillet 2025, d'après l'ARTP.
+\bibitem{gsma} GSMA, \emph{Driving digital transformation of the economy in Senegal}, 2026.
+\bibitem{sonatel} OSIRIS, « Télécoms : le Sénégal franchit la barre record de 128~\% de taux de pénétration », d'après le rapport annuel 2025 de Sonatel.
+\bibitem{opwatch} Operator Watch, « Senegal Mobile Users Are Just Starting to Move from 2G/3G to 4G LTE », 1\ier{} février 2021.
+\bibitem{atoll} Forsk, \emph{Atoll, RF Planning and Optimisation Software}, brochures commerciales, versions 3.1 à 3.3.
 \bibitem{ansd} ANSD, \emph{Cinquième recensement général de la population et de l'habitat (RGPH-5)}, 2023. Populations communales consultées sur vie-publique.sn.
+\bibitem{geob} D. Runfola et al., « geoBoundaries: A global database of political administrative boundaries », \emph{PLoS ONE}, 15(4), e0231866, 2020.
+\bibitem{anat} ANAT, \emph{Base topographique du Sénégal au 1/200\,000}, feuille ND-28-XIII, basegeo.gouv.sn.
+\bibitem{terrain} Tilezen et Amazon Web Services, \emph{Terrain Tiles}, Registry of Open Data on AWS.
+\bibitem{osm} Contributeurs d'OpenStreetMap, licence ODbL, \url{https://www.openstreetmap.org/copyright}. OpenTopoMap, CC BY-SA. EOX, \emph{Sentinel-2 cloudless} 2016.
+\bibitem{ocid} OpenCelliD, Unwired Labs, \url{https://opencellid.org}, CC BY-SA 4.0.
 \bibitem{hata} M. Hata, « Empirical formula for propagation loss in land mobile radio services », \emph{IEEE Trans. Vehicular Technology}, 29(3), 1980.
 \bibitem{cost} COST Action 231, \emph{Digital mobile radio towards future generation systems}, rapport final, Commission européenne, 1999.
 \bibitem{tr38901} 3GPP TR 38.901, \emph{Study on channel model for frequencies from 0.5 to 100 GHz}.
-\bibitem{jakes} W. C. Jakes, \emph{Microwave Mobile Communications}, Wiley, 1974.
+\bibitem{tr36814} 3GPP TR 36.814, \emph{Further advancements for E-UTRA physical layer aspects}.
 \bibitem{tr36942} 3GPP TR 36.942, \emph{E-UTRA; Radio Frequency (RF) system scenarios}.
-\bibitem{tr36814} 3GPP TR 36.814, \emph{Further advancements for E-UTRA physical layer aspects} (diagramme d'antenne).
+\bibitem{p526} UIT-R, Recommandation P.526, \emph{Propagation par diffraction}.
+\bibitem{jakes} W. C. Jakes, \emph{Microwave Mobile Communications}, Wiley, 1974.
+\bibitem{icnirp} ICNIRP, « Guidelines for limiting exposure to electromagnetic fields (100 kHz to 300 GHz) », \emph{Health Physics}, 118(5), 2020.
 \bibitem{yates} R. D. Yates, « A framework for uplink power control in cellular radio systems », \emph{IEEE J. Selected Areas in Communications}, 13(7), 1995.
 \bibitem{siomina} I. Siomina et D. Yuan, « Analysis of cell load coupling for LTE network planning and optimization », \emph{IEEE Trans. Wireless Communications}, 11(6), 2012.
 \bibitem{nemhauser} G. Nemhauser, L. Wolsey et M. Fisher, « An analysis of approximations for maximizing submodular set functions I », \emph{Mathematical Programming}, 14, 1978.
@@ -287,6 +619,33 @@ JavaScript, Leaflet, Node.js, Python (Matplotlib), \LaTeX{}, Git et GitHub Actio
 \bibitem{leskovec} J. Leskovec et al., « Cost-effective outbreak detection in networks », \emph{ACM KDD}, 2007.
 \bibitem{bandh} T. Bandh, G. Carle et H. Sanneck, « Graph coloring based physical-cell-ID assignment for LTE networks », \emph{IWCMC}, 2009.
 \bibitem{brelaz} D. Brélaz, « New methods to color the vertices of a graph », \emph{Communications of the ACM}, 22(4), 1979.
-\bibitem{opwatch} Operator Watch, « Senegal Mobile Users Are Just Starting to Move from 2G/3G to 4G LTE », 1\ier{} février 2021.
 \end{thebibliography}
+
+\appendix
+\chapter{Hypothèses par défaut}
+\begin{table}[H]\centering\small
+\begin{tabular}{lrl}
+\toprule Paramètre & Valeur & Unité\\ \midrule
+Puissance par secteur & 46 & dBm\\ Gain d'antenne & 17 & dBi\\ Pertes de câbles & 2 & dB\\
+Hauteur des sites & 30 & m\\ Tilt initial & 6 & degrés\\ RSRP minimal au mobile & $-110$ & dBm\\
+Perte de pénétration & 15 & dB\\ Écart type du masque & 8 & dB\\ Probabilité en bord & 75 & \%\\
+Puissance du mobile & 23 & dBm\\ Facteur de bruit du mobile, de l'eNodeB & 7 ; 2,5 & dB\\
+Débit montant en bord & 256 & kbit/s\\ Bande utile après signalisation & 75 & \%\\
+Charge cible du dimensionnement & 70 & \%\\ Efficacité moyenne du dimensionnement & 1,7 & bit/s/Hz\\ \midrule
+Nouveau site & 65 & millions de FCFA\\ Bande ajoutée à un site & 18 & millions de FCFA\\ Exploitation & 9 & millions de FCFA par an\\
+\bottomrule\end{tabular}\end{table}
+
+\chapter{Glossaire}
+\begin{description}[style=nextline,leftmargin=2.6cm,labelwidth=2.4cm,font=\sffamily\bfseries]
+\item[Azimut] Direction de l'antenne, en degrés depuis le nord.
+\item[Efficacité] Débit obtenu par hertz de bande, en bit/s/Hz.
+\item[MAPL] Perte de propagation maximale admissible.
+\item[Masque] Variation du signal due aux obstacles, autour de sa valeur moyenne.
+\item[PCI] Identité physique d'une cellule LTE, de 0 à 503.
+\item[PIRE] Puissance isotrope rayonnée équivalente.
+\item[RB] Bloc de ressources : 12 sous-porteuses, soit 180~kHz.
+\item[RSRP] Puissance reçue du signal de référence, par élément de ressource.
+\item[SINR] Rapport du signal utile à l'interférence et au bruit.
+\item[Tilt] Inclinaison de l'antenne vers le sol, en degrés.
+\end{description}
 \end{document}
