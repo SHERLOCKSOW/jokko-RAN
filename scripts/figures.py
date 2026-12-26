@@ -12,13 +12,11 @@ COULEURS = ["#17408b", "#c98f00", "#008578"]
 fig, ax = plt.subplots(figsize=(6.4, 3.3))
 for s, c in zip(S, COULEURS):
     y = [0] + [100 * v for v in s["courbe"]]
-    ax.plot(range(len(y)), y, color=c, lw=2)
-    i = {800: 40, 1800: 110, 2600: 215}[s["frequence"]]
-    ax.annotate(f"{s['frequence']} MHz ({s['sites']} sites)", (i, y[i]), xytext=(8, -12),
-                textcoords="offset points", va="top")
+    ax.plot(range(len(y)), y, color=c, lw=2, label=f"{s['frequence']} MHz ({s['sites']} sites)")
 ax.axhline(95, color="#51607a", lw=1, ls="--")
 ax.set(xlabel="Nombre de sites", ylabel="Population couverte (%)", xlim=(0, 400), ylim=(0, 100))
 ax.grid(axis="y", color="#dde5ec")
+ax.legend(frameon=False, loc="lower right")
 fig.tight_layout()
 fig.savefig("rapport/figures/courbes.pdf")
 
