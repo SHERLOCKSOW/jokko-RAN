@@ -1,0 +1,158 @@
+// Prédiction radio : RSRP, meilleur serveur, SINR, et charge couplée des cellules.
+import { affaiblissement } from './propagation.js';
+import { bruitDbm, dB, efficacite, LIEN_DL, lin, PART_UTILE_DL, phi, pireParRe } from './bilan.js';
+
+const DEG = 180 / Math.PI;
+
+// Diagramme sectoriel 3GPP TR 36.814, tableau A.2.1.1-2 (gain relatif, en dB).
+export function gainRelatif(azimutPixel, elevation, secteur) {
+  let ecart = Math.abs(azimutPixel - secteur.azimut) % 360;
+  if (ecart > 180) ecart = 360 - ecart;
+  const horizontal = Math.min(12 * (ecart / 70) ** 2, 25);
+  const vertical = Math.min(12 * ((elevation - secteur.tilt) / 10) ** 2, 20);
+  return -Math.min(horizontal + vertical, 25);
+}
+
+export function creerSite(id, x, y, radio, rotation = 0) {
+  return {
+    id, x, y, hauteur: radio.hauteurSite,
+    secteurs: [0, 120, 240].map((a) => ({
+      azimut: (a + rotation) % 360, tilt: radio.tilt, pci: null,
+    })),
+  };
+}
+
+// Termes qui ne dépendent que de la position du site : ils sont réutilisés
+// quand l'optimiseur fait varier azimut et tilt.
+export function geometrieSite(t, site, radio) {
+  const perte = new Float32Array(t.n);
+  const azimut = new Float32Array(t.n);
+  const elevation = new Float32Array(t.n);
+  for (let p = 0; p < t.n; p++) {
+    const dx = t.x[p] - site.x;
+    const dy = t.y[p] - site.y;
+    const d = Math.hypot(dx, dy);
+    perte[p] = affaiblissement(radio, d, site.hauteur);
+    azimut[p] = (Math.atan2(dx, dy) * DEG + 360) % 360;
+    elevation[p] = Math.atan2(site.hauteur - radio.hauteurMobile, Math.max(d, 1)) * DEG;
+  }
+  return { perte, azimut, elevation };
+}
+
+export function rsrpSecteur(t, geo, secteur, pire, sortie = new Float32Array(t.n)) {
+  for (let p = 0; p < t.n; p++) {
+    sortie[p] = pire - geo.perte[p] + gainRelatif(geo.azimut[p], geo.elevation[p], secteur);
+  }
+  return sortie;
+}
+
+export function listerCellules(sites) {
+  return sites.flatMap((site, s) => site.secteurs.map((secteur, k) => ({ site, s, k, secteur })));
+}
+
+// Point fixe de charge (Siomina et Yuan, 2012) : la charge d'une cellule dépend du SINR
+// de ses usagers, qui dépend de la charge des voisines. L'application est monotone et
+// scalable au sens de Yates, donc l'itération converge vers un point fixe unique.
+// Une cellule qui dépasse 100 % est plafonnée pour l'interférence, sa demande reste affichée.
+function resoudreCharges({ t, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 }) {
+  let charge = Float64Array.from({ length: nCell }, () => charge0);
+  let brute = charge;
+  let iterations = 0;
+  const totalIterations = demande ? 60 : 0;
+  const interference = new Float64Array(t.n);
+  const calculerInterference = () => {
+    interference.fill(0);
+    for (let c = 0; c < nCell; c++) {
+      const rx = rxMw[c], rho = charge[c];
+      if (rho === 0) continue;
+      for (let p = 0; p < t.n; p++) interference[p] += rho * rx[p];
+    }
+    for (let p = 0; p < t.n; p++) interference[p] -= charge[serveur[p]] * utile[p];
+  };
+  for (; iterations < totalIterations; iterations++) {
+    calculerInterference();
+    brute = new Float64Array(nCell);
+    for (let p = 0; p < t.n; p++) {
+      // Sous -10 dB on garde l'efficacité plancher : couper l'usager casserait la monotonie.
+      const sinr = Math.max(LIEN_DL.sinrMin, dB(utile[p] / (bruit + Math.max(interference[p], 0))));
+      const eff = efficacite(sinr, LIEN_DL);
+      brute[serveur[p]] += (demande[p] * 1e6) / (eff * largeurHz * PART_UTILE_DL);
+    }
+    let ecart = 0;
+    const suivante = brute.map((r) => Math.min(r, 1));
+    for (let c = 0; c < nCell; c++) ecart = Math.max(ecart, Math.abs(suivante[c] - charge[c]));
+    charge = suivante;
+    if (ecart < 1e-3) { iterations++; break; }
+  }
+  calculerInterference();
+  return { charge, brute, interference, iterations };
+}
+
+// `demande` : trafic par pixel en Mbit/s. Sans lui, toutes les cellules sont à `charge0`.
+export function predire(t, sites, radio, { demande = null, charge0 = 0.7, seuil = null } = {}) {
+  const cellules = listerCellules(sites);
+  const nCell = cellules.length;
+  const rsrp = new Float32Array(t.n).fill(-200);
+  const serveur = new Uint16Array(t.n);
+  const pire = pireParRe(radio);
+  const rxMw = [];
+  let geo = null, siteCourant = -1;
+  for (let c = 0; c < nCell; c++) {
+    if (cellules[c].s !== siteCourant) {
+      siteCourant = cellules[c].s;
+      geo = geometrieSite(t, cellules[c].site, radio);
+    }
+    const r = rsrpSecteur(t, geo, cellules[c].secteur, pire);
+    for (let p = 0; p < t.n; p++) {
+      if (r[p] > rsrp[p]) { rsrp[p] = r[p]; serveur[p] = c; }
+      r[p] = lin(r[p]);
+    }
+    rxMw.push(r);
+  }
+  const utile = Float64Array.from(rsrp, lin);
+  const bruit = lin(bruitDbm(15e3, radio.nfMobile));
+  const sinr = new Float32Array(t.n);
+  const debit = new Float32Array(t.n);
+  const proba = new Float32Array(t.n);
+  if (nCell === 0) {
+    return { cellules, rsrp, serveur, sinr: sinr.fill(-20), debit, proba, charge: [], iterations: 0, rxMw };
+  }
+  const largeurHz = radio.largeurBande * 1e6;
+  const r = resoudreCharges({ t, nCell, rxMw, serveur, utile, bruit, demande, largeurHz, charge0 });
+  const seuilMoyen = radio.rsrpMin + radio.penetration;
+  for (let p = 0; p < t.n; p++) {
+    sinr[p] = dB(utile[p] / (bruit + Math.max(r.interference[p], 0)));
+    debit[p] = (efficacite(sinr[p], LIEN_DL) * largeurHz * PART_UTILE_DL) / 1e6;
+    proba[p] = phi((rsrp[p] - seuilMoyen) / radio.sigma);
+  }
+  return { cellules, rsrp, serveur, sinr, debit, proba, charge: Array.from(r.brute), iterations: r.iterations, rxMw, seuil };
+}
+
+export function indicateurs(t, pred, seuil) {
+  let couverts = 0, popCouverte = 0, popProba = 0, popSinr = 0, sommeEff = 0;
+  const debits = [];
+  for (let p = 0; p < t.n; p++) {
+    popProba += t.pop[p] * pred.proba[p];
+    if (pred.rsrp[p] >= seuil) { couverts++; popCouverte += t.pop[p]; }
+    if (pred.sinr[p] >= 0) popSinr += t.pop[p];
+    sommeEff += t.pop[p] * efficacite(pred.sinr[p], LIEN_DL);
+    debits.push([pred.debit[p], t.pop[p]]);
+  }
+  debits.sort((a, b) => a[0] - b[0]);
+  const quantile = (q) => {
+    let cumul = 0;
+    for (const [d, w] of debits) { cumul += w; if (cumul >= q * t.populationTotale) return d; }
+    return 0;
+  };
+  return {
+    surface: couverts / t.n,
+    population: popCouverte / t.populationTotale,
+    populationProbable: popProba / t.populationTotale,
+    sinrPositif: popSinr / t.populationTotale,
+    efficacite: sommeEff / t.populationTotale,
+    debitMedian: quantile(0.5),
+    debitBord: quantile(0.05),
+    surcharge: pred.charge.filter((c) => c > 1).length,
+    chargeMoyenne: pred.charge.length ? pred.charge.reduce((s, c) => s + c, 0) / pred.charge.length : 0,
+  };
+}
