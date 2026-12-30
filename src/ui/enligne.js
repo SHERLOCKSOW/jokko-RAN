@@ -68,3 +68,84 @@ export async function chargerPylones([lonMin, latMin, lonMax, latMax]) {
   }).map((e) => ({ lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, nom: e.tags?.operator ?? e.tags?.name ?? 'Pylône' }))
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
 }
+
+async function lireJson(url, delai = 20000) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(delai) });
+  if (!r.ok) throw new Error(`réponse ${r.status}`);
+  return r.json();
+}
+
+// ---------- Population : WorldPop, 100 m, année 2020 ----------
+
+const WORLDPOP = 'https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_100m/ImageServer/exportImage';
+const PAS_POP = 8.333323579634333e-4, LON_POP = -179.9995786402032, LAT_POP = 83.62791397674997;
+const BLOC = 1200;
+
+// Découpe l'emprise en blocs calés sur la grille d'origine : chaque point est lu tel quel,
+// sans interpolation, pour que la somme des habitants reste juste.
+export async function chargerPopulation([lonMin, latMin, lonMax, latMax], { progression = () => {} } = {}) {
+  const c0 = Math.floor((lonMin - LON_POP) / PAS_POP), c1 = Math.ceil((lonMax - LON_POP) / PAS_POP);
+  const l0 = Math.floor((LAT_POP - latMax) / PAS_POP), l1 = Math.ceil((LAT_POP - latMin) / PAS_POP);
+  const colonnes = c1 - c0, lignes = l1 - l0;
+  if (colonnes * lignes > 3e7) throw new Error('zone trop grande pour la population à 100 m');
+  const valeurs = new Float32Array(colonnes * lignes);
+  const blocs = [];
+  for (let l = 0; l < lignes; l += BLOC) for (let c = 0; c < colonnes; c += BLOC) blocs.push([c, l, Math.min(BLOC, colonnes - c), Math.min(BLOC, lignes - l)]);
+  let faits = 0;
+  const lire = async ([c, l, w, h]) => {
+    const ouest = LON_POP + (c0 + c) * PAS_POP, nord = LAT_POP - (l0 + l) * PAS_POP;
+    const q = new URLSearchParams({
+      bbox: [ouest, nord - h * PAS_POP, ouest + w * PAS_POP, nord].map((v) => v.toFixed(9)).join(','), bboxSR: 4326, imageSR: 4326,
+      size: `${w},${h}`, format: 'bsq', pixelType: 'F32', time: 1577836800000, interpolation: 'RSP_NearestNeighbor', f: 'image',
+    });
+    const r = await fetch(`${WORLDPOP}?${q}`, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`réponse ${r.status}`);
+    const octets = await r.arrayBuffer();
+    if (octets.byteLength < 4 * w * h) throw new Error('réponse incomplète du service WorldPop');
+    const vue = new DataView(octets);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const v = vue.getFloat32(4 * (j * w + i), true);
+      valeurs[(l + j) * colonnes + c + i] = v > 0 && v < 1e5 ? v : 0;
+    }
+    progression(++faits / blocs.length);
+  };
+  for (let i = 0; i < blocs.length; i += 3) await Promise.all(blocs.slice(i, i + 3).map(lire));
+  return { lonMin: LON_POP + c0 * PAS_POP, latMax: LAT_POP - l0 * PAS_POP, pasLon: PAS_POP, pasLat: PAS_POP, colonnes, lignes, valeurs };
+}
+
+// ---------- Lieux et limites administratives ----------
+
+const GEOCODEUR = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
+
+export async function chercherLieu(texte) {
+  const q = new URLSearchParams({ SingleLine: texte, f: 'json', maxLocations: 6, outFields: 'Type,Country,LongLabel', langCode: 'FR' });
+  const { candidates = [] } = await lireJson(`${GEOCODEUR}/findAddressCandidates?${q}`);
+  return candidates.map((c) => ({ nom: String(c.attributes?.LongLabel || c.address), lon: c.location.x, lat: c.location.y, pays: c.attributes?.Country ?? '' }));
+}
+
+export async function paysDe(lon, lat) {
+  const q = new URLSearchParams({ location: `${lon},${lat}`, f: 'json', langCode: 'FR' });
+  const { address } = await lireJson(`${GEOCODEUR}/reverseGeocode?${q}`);
+  if (!address?.CountryCode) throw new Error('aucun pays à cet endroit');
+  return address.CountryCode;
+}
+
+// Limites geoBoundaries d'un pays, du pays entier (ADM0) au niveau le plus fin publié.
+const dejaLues = new Map();
+export function chargerLimites(iso) {
+  if (!/^[A-Z]{3}$/.test(iso)) return Promise.reject(new Error('pays inconnu'));
+  if (!dejaLues.has(iso)) {
+    const tache = (async () => {
+      const niveaux = await Promise.all([1, 2, 3].map(async (n) => {
+        try {
+          return await lireJson(`https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/${iso}/ADM${n}/geoBoundaries-${iso}-ADM${n}_simplified.geojson`, 60000);
+        } catch { return null; }
+      }));
+      if (!niveaux.some(Boolean)) throw new Error('limites administratives indisponibles');
+      return niveaux.filter(Boolean);
+    })();
+    dejaLues.set(iso, tache);
+    tache.catch(() => dejaLues.delete(iso));
+  }
+  return dejaLues.get(iso);
+}

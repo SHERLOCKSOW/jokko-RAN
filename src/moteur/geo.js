@@ -110,16 +110,17 @@ export function reseauHexagonal(t, isd, decalage = [0.5, 0.5]) {
 }
 
 // Lit un GeoJSON de polygones dont chaque entité porte `nom` et `population`.
-export function lireZones(texte) {
+// Avec `sansPopulation`, une zone peut arriver sans population : elle sera cherchée en ligne.
+export function lireZones(texte, { sansPopulation = false } = {}) {
   let g;
   try { g = JSON.parse(texte); } catch { throw new Error("Ce fichier n'est pas un GeoJSON lisible."); }
   const entites = g.features ?? (g.type === 'Feature' ? [g] : []);
   const zones = entites.filter((f) => /Polygon$/.test(f.geometry?.type ?? '')).map((f, i) => {
     const p = f.properties ?? {};
-    const population = Number(p.population ?? p.POPULATION ?? p.pop);
-    if (!(population > 0)) throw new Error(`La zone ${i + 1} n'a pas de propriété « population ».`);
+    const population = Number(p.population ?? p.POPULATION ?? p.pop) || 0;
+    if (!(population > 0) && !sansPopulation) throw new Error(`La zone ${i + 1} n'a pas de propriété « population ».`);
     const poly = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-    return { nom: String(p.nom ?? p.name ?? p.NOM ?? `Zone ${i + 1}`).slice(0, 60), population, polygones: poly.map((q) => q[0].map(([a, b]) => [a, b])) };
+    return { nom: String(p.nom ?? p.name ?? p.NOM ?? p.shapeName ?? `Zone ${i + 1}`).slice(0, 60), population, polygones: poly.map((q) => q[0].map(([a, b]) => [a, b])) };
   });
   if (!zones.length) throw new Error('Aucun polygone trouvé dans ce fichier.');
   const pts = zones.flatMap((z) => z.polygones.flat());

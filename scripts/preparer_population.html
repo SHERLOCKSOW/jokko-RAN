@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Population WorldPop par arrondissement</title>
+<p>Somme les habitants de la grille WorldPop (100 m, 2020) dans chaque arrondissement du Sénégal. Le résultat est recopié dans <code>scripts/worldpop-arrondissements.json</code>.</p>
+<p id="etat">Lancement</p>
+<pre id="sortie"></pre>
+<script type="module">
+import { arrondissements } from '../donnees/senegal.js';
+import { creerTerritoire, pasConseille } from '../src/moteur/geo.js';
+import { repartirGrille } from '../src/moteur/population.js';
+import { chargerLimites, chargerPopulation, chercherLieu, paysDe } from '../src/ui/enligne.js';
+
+const etat = document.getElementById('etat'), sortie = document.getElementById('sortie');
+const essai = async (nom, f) => { try { return `${nom} : ${JSON.stringify(await f())}`; } catch (e) { return `${nom} : ÉCHEC ${e.message}`; } };
+const controles = [
+  await essai('recherche', () => chercherLieu('Rufisque')),
+  await essai('pays', () => paysDe(-17.27, 14.71)),
+  await essai('limites', async () => (await chargerLimites('GMB')).map((g) => g.features.length)),
+];
+document.body.insertAdjacentHTML('beforeend', '<pre id="controles"></pre>');
+document.getElementById('controles').textContent = controles.join('\n');
+
+const resultat = {};
+for (const [i, [nom, dep, polygones]] of arrondissements.entries()) {
+  etat.textContent = `${i + 1} sur ${arrondissements.length} : ${nom}`;
+  const zones = [{ nom, population: 0, polygones }];
+  const pts = polygones.flat(), lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]);
+  for (let essais = 0; ; essais++) {
+    try {
+      const grille = await chargerPopulation([Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)]);
+      const t = creerTerritoire(zones, Math.max(40, pasConseille(zones, 60000)));
+      resultat[`${dep}/${nom}`] = Math.round(repartirGrille(t, grille).reduce((a, b) => a + b, 0));
+      break;
+    } catch (e) { if (essais === 2) { resultat[`${dep}/${nom}`] = `ÉCHEC ${e.message}`; break; } }
+  }
+  sortie.textContent = JSON.stringify(resultat, null, 1);
+}
+etat.textContent = `Terminé, ${Object.keys(resultat).length} arrondissements`;
+</script>
+</html>

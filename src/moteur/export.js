@@ -110,6 +110,8 @@ export function lireProjet(texte) {
     ...nombres(p, { cible: 0, kMin: 0 }), surfaceAussi: p.surfaceAussi !== false,
     zones: p.zones ? lireZones(JSON.stringify({ features: p.zones.map((z) => ({
       properties: { nom: z.nom, population: z.population }, geometry: { type: 'MultiPolygon', coordinates: z.polygones.map((q) => [q]) } })) })) : null,
+    mailles: Array.isArray(p.mailles) && p.mailles.length <= 20000 && p.mailles.every((v) => v >= 0 && v < 1e7) ? p.mailles.map(Number) : null,
+    sources: { population: court(p.sources?.population, 80) },
     scenarios: (Array.isArray(p.scenarios) ? p.scenarios : []).slice(0, 50)
       .map((c) => ({ nom: court(c.nom), ...nombres(c, { sites: 0, population: 0, median: 0, saturees: 0, cout: 0 }) })),
   };
