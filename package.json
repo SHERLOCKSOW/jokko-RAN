@@ -1,7 +1,7 @@
 {
   "name": "jokko-ran",
   "version": "2.0.0",
-  "description": "Planification de l'interface radio LTE, cas d'étude du département de Dakar",
+  "description": "Planification de l'interface radio LTE pour le Sénégal",
   "type": "module",
   "private": true,
   "bin": { "jokko-ran": "bin/jokko-ran.js" },

@@ -56,7 +56,7 @@
 {\fontsize{24}{31}\selectfont\bfseries\color{bleu} Conception et Réalisation d'un Outil\\de Planification de l'Interface Radio\\pour les Réseaux LTE\par}\vspace{0.6cm}
 {\color{jaune}\rule{\linewidth}{3pt}\par}\vspace{0.8cm}
 {\LARGE Application réalisée : \textbf{Jokko RAN}\par}\vspace{0.25cm}
-{\large Étude de cas : le département de Dakar\par}
+{\large Tout le Sénégal, étude détaillée du département de Dakar\par}
 \vfill
 \begin{minipage}[t]{0.56\linewidth}\raggedright\large
 {\color{bleu}Présenté par}\\[0.15cm]
@@ -73,9 +73,9 @@ Master 2 Systèmes, Réseaux\\et Télécommunications
 
 \pagenumbering{roman}
 \chapter*{Résumé}\markboth{Résumé}{}
-Ce projet répond au sujet 4 du module : concevoir un outil de planification de l'interface radio pour les réseaux LTE. L'application réalisée s'appelle Jokko RAN. Elle va au-delà de l'énoncé pour offrir un logiciel libre aux étudiants qui travaillent sous Linux, où Atoll n'existe pas. Elle fonctionne dans un navigateur, en application de bureau sous Linux et en ligne de commande. Elle part d'une zone, d'un trafic et de paramètres radio. Elle produit un réseau complet : position des sites, orientation des antennes, bandes par site, plan de PCI, coût et fichiers d'échange. Elle peut aussi partir d'un réseau en service et proposer seulement les sites qui manquent.
+Ce projet répond au sujet 4 du module : concevoir un outil de planification de l'interface radio pour les réseaux LTE. L'application réalisée s'appelle Jokko RAN. Elle va au-delà de l'énoncé pour offrir un logiciel libre aux étudiants qui travaillent sous Linux, où Atoll n'existe pas. Elle fonctionne dans un navigateur, en application de bureau sous Linux et en ligne de commande. Elle part d'une zone, d'un trafic et de paramètres radio. Elle produit un réseau complet : position des sites, orientation des antennes, bandes par site, plan de PCI et fichiers d'échange. Elle peut aussi partir d'un réseau en service et proposer seulement les sites qui manquent.
 
-Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec des données ouvertes : population de l'ANSD, plan, relief et occupation du sol de l'ANAT, fonds OpenStreetMap. Le trafic correspond à un opérateur qui détient 23,5~\% du marché. Quatre résultats ressortent :
+L'outil couvre tout le Sénégal : les 14 régions, 45 départements et 121 arrondissements y sont intégrés, et la population se charge sur une grille de 100~m. L'étude détaillée porte sur le département de Dakar (1\,278\,469 habitants, 82~km²) avec des données ouvertes : population de l'ANSD, plan, relief et occupation du sol de l'ANAT, fonds OpenStreetMap. Le trafic correspond à un opérateur qui détient 23,5~\% du marché. Quatre résultats ressortent pour Dakar :
 \begin{itemize}
 \item À 800~MHz, 81 sites suffisent pour couvrir 95~\% de la population, contre 113 pour un motif hexagonal régulier (28~\% de moins).
 \item La couverture ne suffit pas. Avec une seule bande de 10~MHz, 203 cellules sur 300 sont saturées à l'heure chargée.
@@ -84,7 +84,7 @@ Nous l'appliquons au département de Dakar (1\,278\,469 habitants, 82~km²) avec
 \end{itemize}
 Une simulation d'usagers confirme ce chemin : 60~\% sont servis avec une bande, 88~\% avec deux, 97~\% après densification.
 
-Cinquante-huit tests automatiques contrôlent le moteur, et un second programme écrit séparément retrouve les mêmes résultats. L'étude va jusqu'à la croissance du trafic, aux événements, à l'énergie et aux liaisons de transmission. Le modèle de propagation a été confronté à des mesures LTE publiques prises à Édimbourg : l'écart moyen est de 1~dB à 1800~MHz. Il reste à faire le même contrôle à Dakar.
+Soixante-neuf tests automatiques contrôlent le moteur, et un second programme écrit séparément retrouve les mêmes résultats. L'étude va jusqu'à la croissance du trafic, aux événements, à l'énergie et aux liaisons de transmission. Le modèle de propagation a été confronté à des mesures LTE publiques prises à Édimbourg : l'écart moyen est de 1~dB à 1800~MHz. Il reste à faire le même contrôle à Dakar.
 
 \renewcommand{\contentsname}{Table des matières}
 \tableofcontents
@@ -99,7 +99,7 @@ Un opérateur mobile qui étend son réseau doit répondre à cinq questions, da
 \item Où les placer, en tenant compte de ceux qui existent déjà ?
 \item Comment orienter les antennes pour limiter l'interférence ?
 \item Quelles bandes installer sur chaque site ?
-\item Combien cela coûte-t-il, et que se passe-t-il si un site tombe en panne ?
+\item Que se passe-t-il si le trafic augmente ou si un site tombe en panne ?
 \end{enumerate}
 Une erreur à ce stade se paie longtemps : un pylône mal placé ne se déplace pas.
 
@@ -128,7 +128,8 @@ Modèles à rayons, bâtiments en trois dimensions & oui & non\\
 Base de données partagée entre plusieurs utilisateurs & oui & non\\
 Contrôle de puissance montant, VoLTE, agrégation de porteuses & oui & non\\ \midrule
 Ajout de bandes et de sites jusqu'à la fin de la saturation & à construire & intégré\\
-Croissance, événement, panne, énergie, coût en FCFA & à construire & intégré\\
+Croissance, événement, panne, énergie & à construire & intégré\\
+Découpage, population et relief du Sénégal prêts à l'emploi & à importer & intégré\\
 Linux, navigateur, ligne de commande & non & oui\\
 Code ouvert et gratuit & non & oui\\
 \bottomrule\end{tabularx}\end{table}
@@ -159,13 +160,14 @@ Cette motivation a guidé trois choix :
 \caption{Exigences fonctionnelles et réponse apportée}
 \begin{tabularx}{\linewidth}{lXl}
 \toprule Utilisateur & Besoin & Étape de l'outil\\ \midrule
+Ingénieur planification & Choisir une zone n'importe où dans le pays & Zone\\
 Ingénieur planification & Dimensionner puis placer des sites & Dimensionnement, Placement\\
 Ingénieur planification & Compléter un réseau en service & Zone, Placement\\
 Ingénieur optimisation & Repérer interférence et cellules saturées & Qualité, Capacité\\
 Ingénieur optimisation & Choisir un plan de fréquences, refaire les PCI & Fréquences et PCI\\
 Ingénieur terrain & Vérifier un profil entre un site et un point & Fiche de site\\
 Ingénieur mesures & Recaler le modèle sur un relevé & Mesures\\
-Direction technique & Comparer des scénarios et leur coût & Bilan\\
+Direction technique & Comparer des scénarios, suivre la couverture par commune ou département & Bilan\\
 Direction technique & Savoir combien de temps un réseau tiendra & Capacité\\
 Exploitation & Préparer un événement, dimensionner les batteries & Capacité, Énergie\\
 Transmission & Relier les sites au point de collecte & Énergie et liaisons\\
@@ -179,14 +181,14 @@ Exigences non fonctionnelles : fonctionner sous Linux comme ailleurs, avec ou sa
 \toprule Demande & Réponse & Chapitre\\ \midrule
 Analyse des besoins & Utilisateurs, exigences, outils existants & \ref{ch:contexte}\\
 O1. Interface conviviale & Onze étapes dans l'ordre du métier, carte toujours visible & \ref{ch:conception}, \ref{ch:guide}\\
-O2. Propagation des ondes & Trois modèles, diffraction par le relief, calibration & \ref{ch:modeles}\\
+O2. Propagation des ondes & Cinq modèles, dont un mixte ville et campagne, diffraction par le relief, calibration & \ref{ch:modeles}\\
 O2. Planification des cellules & Placement automatique, azimuts et tilts, densification & \ref{ch:modeles}\\
 O2. Gestion des fréquences & Porteuse et EARFCN, trois plans de fréquences, PCI, PRACH, seconde bande & \ref{ch:modeles}\\
 O2. Bilan de liaison & Liens montant et descendant, marges, rayon de cellule & \ref{ch:modeles}\\
 O3. Simulation de scénarios & Monte-Carlo, pannes, événements, croissance, trafic de jour & \ref{ch:modeles}, \ref{ch:validation}\\
 Qualité de service & Débit médian et en bord, probabilité de service, usagers servis ou refusés, pannes & \ref{ch:modeles}, \ref{ch:validation}\\
-Tests approfondis & 58 tests, second programme, campagne manuelle & \ref{ch:validation}, \ref{ch:recette}\\
-Scénarios variés et données réelles & Trois bandes, réseau neuf ou à compléter, croissance, événement, trafic de jour, relief. Population et terrain réels, mesures radio publiques d'Édimbourg et du Nigeria & \ref{ch:validation}\\ \midrule
+Tests approfondis & 69 tests, second programme, campagne manuelle & \ref{ch:validation}, \ref{ch:recette}\\
+Scénarios variés et données réelles & Trois bandes, ville et campagne, réseau neuf ou à compléter, croissance, événement, trafic de jour, relief. Population et terrain réels, mesures radio publiques d'Édimbourg et du Nigeria & \ref{ch:validation}\\ \midrule
 Livrable 1. Logiciel fonctionnel & Application web, paquet Linux, ligne de commande & \ref{ch:demo}\\
 Livrable 2. Rapport détaillé & Ce document & \\
 \bottomrule\end{tabularx}\end{table}
@@ -290,7 +292,7 @@ La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface co
 \node[forte,left=of rg] (cap) {Seconde bande\\et densification};
 \node[forte,below=12mm of cap] (q) {Fréquences, PCI,\\PRACH};
 \node[boite,right=of q] (pci) {Simulation,\\qualité, pannes};
-\node[boite,right=of pci] (b) {Bilan, coût,\\exports};
+\node[boite,right=of pci] (b) {Bilan par zone,\\exports};
 \node[or,below=10mm of pci] (m) {Mesures de terrain};
 \draw[fl] (d)--(h); \draw[fl] (h)--(dim); \draw[fl] (dim)--(pl); \draw[fl] (pl)--(rg); \draw[fl] (rg)--(cap);
 \draw[fl] (cap)--(q); \draw[fl] (q)--(pci); \draw[fl] (pci)--(b);
@@ -303,7 +305,7 @@ La figure~\ref{fig:flux} montre l'enchaînement. Chaque étape de l'interface co
 L'interface est pensée pour un ingénieur qui découvre l'outil. Six principes l'organisent :
 \begin{description}[style=nextline]
 \item[Suivre l'ordre du métier.] Un onglet par étape, de la zone au bilan. Les étapes de calcul affichent en premier un seul chiffre, celui qui compte.
-\item[Garder la carte visible.] Les réglages sont à gauche, la carte à droite. Huit couches montrent le même réseau : RSRP, SINR, débit, probabilité, montant, cellules, relief et population.
+\item[Garder la carte visible.] Les réglages sont à gauche, la carte à droite. Huit couches montrent le même réseau : RSRP, SINR, débit, probabilité, lien montant, cellules, relief et population.
 \item[Montrer l'effet tout de suite.] Un paramètre modifié recalcule la carte. Un site se déplace à la souris.
 \item[Donner le droit à l'erreur.] Chaque modification du réseau s'annule. Une valeur hors limites est refusée, et un import raté dit pourquoi.
 \item[Lire d'un coup d'œil.] Le bleu gradue le signal, le rouge marque ce qui passe sous le seuil, le jaune signale l'étape en cours.
@@ -318,9 +320,9 @@ L'interface est pensée pour un ingénieur qui découvre l'outil. Six principes 
 \node[boite,right=of pan,minimum width=33mm] (car) {\texttt{carte.js}\\Leaflet, couches};
 \node[boite,below=of app,minimum width=33mm] (et) {\texttt{etat.js}\\état partagé};
 \node[boite,right=of et,minimum width=33mm] (gr) {\texttt{graphiques.js}\\courbes, coupe};
-\node[boite,right=of gr,minimum width=33mm] (en) {\texttt{enligne.js}\\relief, pylônes};
+\node[boite,right=of gr,minimum width=33mm] (en) {\texttt{enligne.js}\\relief, population};
 \node[draw=bleu,thick,fit=(app)(car)(et)(en),inner sep=7pt,label={[font=\sffamily\bfseries\small,text=bleu]above:Interface}] (ui) {};
-\node[boite,below=22mm of et,minimum width=33mm] (geo) {\texttt{geo}, \texttt{relief}\\maillage, terrain};
+\node[boite,below=22mm of et,minimum width=33mm] (geo) {\texttt{geo}, \texttt{senegal},\\\texttt{population}, \texttt{relief}};
 \node[boite,right=of geo,minimum width=33mm] (pro) {\texttt{propagation}, \texttt{bilan},\\\texttt{antenne}};
 \node[boite,right=of pro,minimum width=33mm] (cou) {\texttt{couverture}\\RSRP, SINR, charge};
 \node[boite,below=of geo,minimum width=33mm] (pla) {\texttt{placement}, \texttt{reseau},\\\texttt{infra}};
@@ -328,7 +330,7 @@ L'interface est pensée pour un ingénieur qui découvre l'outil. Six principes 
 \node[boite,right=of pci,minimum width=33mm] (io) {\texttt{import}, \texttt{export},\\\texttt{calibration}};
 \node[draw=bleu,thick,fit=(geo)(cou)(pla)(io),inner sep=7pt,label={[font=\sffamily\bfseries\small,text=bleu,xshift=-40mm]above:Moteur de calcul}] (mo) {};
 \node[or,below=9mm of pla,minimum width=33mm] (do) {Données embarquées\\ANSD, ANAT, OCHA};
-\node[or,right=of do,minimum width=33mm] (te) {58 tests};
+\node[or,right=of do,minimum width=33mm] (te) {69 tests};
 \node[or,right=of te,minimum width=33mm] (sc) {Scénarios du rapport};
 \draw[fl] (ui.south)--node[mot,pos=0.35]{appels de fonctions}(mo.north -| ui.south);
 \draw[fl] (do)--(do |- mo.south); \draw[fl] (te)--(te |- mo.south); \draw[fl] (sc)--(sc |- mo.south);
@@ -350,7 +352,10 @@ Trois décisions structurent le logiciel.
 \begin{tabularx}{\linewidth}{lXl}
 \toprule Donnée & Source & Accès\\ \midrule
 Population par commune & ANSD, recensement RGPH-5 de 2023~\cite{ansd} & embarquée\\
-Limites des arrondissements & geoBoundaries, OCHA~\cite{geob} & embarquée\\
+Limites des 121 arrondissements du pays & geoBoundaries, OCHA, 2019~\cite{geob} & embarquée\\
+Population par département & ANSD, recensement RGPH-5 de 2023~\cite{ansd} & embarquée\\
+Population tous les 100~m & WorldPop, 2020~\cite{worldpop} & en ligne\\
+Recherche d'un lieu & Géocodeur ArcGIS & en ligne\\
 Rues, bâti, aéroport, port, eau & ANAT, base topographique au 1/200\,000~\cite{anat} & embarquée\\
 Courbes de niveau, points cotés & ANAT, même feuille (ND-28-XIII) & embarquée\\
 Relief plus fin & AWS Terrain Tiles, dont SRTM~\cite{terrain} & en ligne\\
@@ -364,13 +369,26 @@ Le recensement donne la population par commune, pas par rue. Nous disposons des 
 
 \ecran{ecran-zone.jpg}{Étape Zone. La couche Population fait apparaître l'aéroport, le port et la forêt de Hann, sans habitants.}{fig:zone}
 
+\subsection{Couvrir tout le pays}
+Hors de Dakar, nous n'avons pas de plan détaillé des zones habitées. L'outil procède en trois temps :
+\begin{enumerate}
+\item Les limites des arrondissements et la population de chaque département au recensement de 2023 sont embarquées. Leur somme redonne les 18\,126\,390 habitants du pays.
+\item La grille WorldPop donne une estimation des habitants tous les 100~m environ. Elle date de 2020.
+\item L'outil garde la répartition de WorldPop et la ramène au total du recensement.
+\end{enumerate}
+Les deux sources sont cohérentes : WorldPop compte 16,4~millions d'habitants, soit 90~\% du recensement, qui est plus récent de trois ans. Les plus grands écarts viennent des zones qui se sont construites depuis : à Rufisque, qui comprend Diamniadio, WorldPop ne voit que 59~\% de la population de 2023. Le recensement par arrondissement n'étant pas disponible sous forme de table, la part de chaque arrondissement dans son département est une estimation. L'utilisateur peut corriger chaque chiffre.
+
+La carte ne connaît pas encore le département de Keur Massar, créé en 2021 : il est compté avec Pikine. Dans le reste du monde, l'outil va chercher les limites administratives du pays pointé.
+
+\ecran{ecran-choix-zone.jpg}{Choix d'une zone sur la carte, sur le site en ligne. Après une recherche de Touba, l'outil propose l'arrondissement, le département et la région.}{fig:choix}
+
 \subsection{Reconstruire le relief}
 Les courbes de niveau et le trait de côte de l'ANAT sont interpolés sur une grille d'environ 55~m. Pour contrôler le résultat, nous avons refait l'interpolation sans les 25 points cotés de la feuille, puis comparé : l'écart quadratique moyen est de 4,1~m et le biais de $-1{,}4$~m. Les sommets étroits sont rabotés : les Mamelles culminent à 76~m dans la grille de calcul, moins qu'en réalité. Le relief en ligne est plus fin.
 
 \chapter{Modèles et algorithmes}\label{ch:modeles}
 \section{Propagation}
 \subsection{Choix du modèle}
-L'outil propose Okumura-Hata~\cite{hata}, COST~231-Hata~\cite{cost} et le modèle urbain UMa du 3GPP~\cite{tr38901}. Les deux premiers sont établis pour plus de 1~km. Or les cellules de Dakar ont un rayon de 350 à 720~m. Nous retenons donc UMa, valable de 10~m à 5~km. Il est défini pour une antenne à 25~m ; nous l'appliquons à 30~m, une approximation. L'outil avertit l'utilisateur quand un modèle sort de son domaine.
+L'outil propose Okumura-Hata~\cite{hata}, COST~231-Hata~\cite{cost}, les modèles urbain (UMa) et rural (RMa) du 3GPP~\cite{tr38901}, et un modèle mixte. Les deux premiers sont établis pour plus de 1~km. Or les cellules de Dakar ont un rayon de 350 à 720~m. Nous retenons donc UMa, valable de 10~m à 5~km. Il est défini pour une antenne à 25~m ; nous l'appliquons à 30~m, une approximation. L'outil avertit l'utilisateur quand un modèle sort de son domaine.
 
 L'affaiblissement moyen pondère les cas avec et sans visibilité directe :
 \begin{gather}
@@ -378,6 +396,15 @@ L(d) = P_{\mathrm{LOS}}(d)\,L_{\mathrm{LOS}}(d) + \bigl(1-P_{\mathrm{LOS}}(d)\bi
 L_{\mathrm{NLOS}} = \max\bigl(L_{\mathrm{LOS}},\; 13{,}54 + 39{,}08\log_{10} d_{3D} + 20\log_{10} f - 0{,}6\,(h_m-1{,}5)\bigr),
 \end{gather}
 avec $d_{3D}$ en mètres et $f$ en GHz. Le diagramme d'antenne à trois secteurs est celui du 3GPP~\cite{tr36814} : 70° d'ouverture horizontale, 10° verticale. L'ingénieur peut le remplacer par le fichier MSI du constructeur, qui donne la perte degré par degré dans les deux plans.
+
+\subsection{Ville, bourg et campagne}
+Un département mêle une ville, des bourgs et de la brousse. Un seul modèle s'y tromperait partout. L'outil classe donc chaque maille d'après la densité moyenne sur un carré de 1~km, avec les seuils du degré d'urbanisation des Nations unies~\cite{degurba} :
+\begin{itemize}
+\item au moins 1\,500 habitants par km², la ville : modèle UMa ;
+\item de 300 à 1\,500, le bourg ou la banlieue : moyenne des deux modèles, en dB ;
+\item moins de 300, la campagne : modèle RMa, avec des bâtiments de 5~m et des rues de 20~m, valeurs par défaut de la norme.
+\end{itemize}
+La moyenne utilisée pour les bourgs est notre choix, pas une règle de la norme. Trois jeux d'hypothèses accompagnent ce classement (ville dense, ville et campagne, rural). L'outil propose celui qui correspond à la zone. En rural, l'antenne monte à 45~m, son inclinaison baisse à 2° et la pénétration est de 9~dB, la moyenne du 3GPP pour un véhicule. Le rayon passe alors de 1,0~km en ville à 2,6~km en campagne à 800~MHz.
 
 \subsection{Effet du relief}
 Entre le site et le mobile, on cherche l'obstacle qui s'élève le plus au-dessus du rayon direct. S'il dépasse le rayon de $h$ mètres, à $d_1$ et $d_2$ des extrémités, la recommandation UIT-R P.526~\cite{p526} donne
@@ -632,7 +659,7 @@ Trois mesures sur quatre servent à l'ajustement. L'erreur est calculée sur le 
 
 \chapter{Validation}\label{ch:validation}
 \section{Tests automatiques}
-Les 58 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site n'est mis en ligne que s'ils réussissent.
+Les 69 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site n'est mis en ligne que s'ils réussissent.
 
 \begin{table}[H]\centering\small
 \caption{Principaux contrôles}\label{tab:tests}
@@ -641,6 +668,9 @@ Les 58 tests passent. Ils sont relancés à chaque envoi sur GitHub, et le site 
 Okumura-Hata & 126,4~dB à 1~km (900~MHz, 30~m) et 35,2~dB par décade\\
 COST 231 & 136,2~dB à 1~km (1800~MHz, 30~m, ville moyenne)\\
 UMa & Valeurs calculées à la main, continuité au point de rupture\\
+RMa et modèle mixte & Six valeurs retrouvées par un calcul séparé en Python ; UMa en ville, RMa en campagne\\
+Découpage du Sénégal & 14 régions, 45 départements, 121 arrondissements, total du recensement et surface du pays retrouvés\\
+Grille de population & Ni perte ni double compte en passant de WorldPop aux mailles\\
 Formule de Jakes & Accord à 0,5 point avec 200\,000 tirages de Monte-Carlo\\
 Diffraction & 6,0~dB en incidence rasante, 13,9~dB pour $v=1$, rien sur terrain plat\\
 Relief & Les Mamelles sont le point haut, au bon endroit\\
@@ -660,7 +690,7 @@ Antenne MSI & Même carte que le diagramme générique quand les fichiers sont �
 Simulation & Avec un seul site, elle redonne la probabilité de service calculée par la formule\\
 \bottomrule\end{tabularx}\end{table}
 
-L'interface a aussi été parcourue de bout en bout par un script de navigateur : toutes les étapes, les imports, les exports et les messages d'erreur. Le relief en ligne et la recherche de pylônes ont été testés avec des réponses simulées.
+L'interface a aussi été parcourue de bout en bout par un script de navigateur : toutes les étapes, les imports, les exports et les messages d'erreur. Le relief, la population, la recherche d'un lieu et les limites administratives ont ensuite été vérifiés sur le site en ligne, avec les vrais services. La recherche de pylônes n'a été testée qu'avec des réponses simulées. Le moteur a aussi été lancé sur chacun des 45 départements, sans échec.
 
 \section{Contrôle par un second programme}
 Des tests écrits avec le code peuvent partager ses erreurs. Nous avons donc réécrit la chaîne de calcul en Python, à partir des normes et sans reprendre le code de l'outil : propagation, relief, antennes, SINR et charges des deux bandes. Le réseau comparé compte 100 sites, dont 79 à deux bandes.
@@ -711,12 +741,13 @@ Trois conclusions :
 Un modèle peut donc convenir à une ville et échouer dans une autre. C'est pourquoi l'outil intègre le calage, et pourquoi des mesures à Dakar restent nécessaires avant tout investissement. À 800~MHz, le jeu d'Édimbourg n'offre que 118 points sur 12 sites, trop peu pour conclure.
 
 \section{Défauts trouvés à la relecture}
-Une relecture sur des cas limites a révélé quatre défauts, corrigés depuis et couverts par des tests :
+Une relecture sur des cas limites a révélé cinq défauts, corrigés depuis et couverts par des tests :
 \begin{itemize}
 \item les sites importés de plus de trois secteurs recevaient deux fois le même PCI ;
 \item un fichier de projet modifié à la main pouvait injecter du code dans la page ;
 \item au-delà de 256 zones, la population était mal répartie ;
-\item sur une région entière, le nombre d'emplacements candidats bloquait le navigateur.
+\item sur une région entière, le nombre d'emplacements candidats bloquait le navigateur ;
+\item « Repartir de zéro » après une étude rurale gardait une option de placement, et le réseau de Dakar comptait trop peu de sites.
 \end{itemize}
 Aucun ne touchait les résultats de Dakar présentés ici.
 
@@ -782,7 +813,6 @@ Débit médian (Mbit/s) & 9,6 & 11,3 & 28,6 & 26,8\\
 Débit des 5 \% les moins servis (Mbit/s) & 3,0 & 3,5 & 4,3 & 8,8\\
 Cellules saturées & 222 & 203 & 91 & \textbf{0}\\
 Population secourue en cas de panne (\%) & 44 & 20 & 20 & 65\\
-Coût sur 5 ans (milliards de FCFA) & 11,0 & 11,0 & 12,4 & 19,8\\
 \bottomrule\end{tabular}\end{table}
 
 \begin{figure}[H]\centering
@@ -792,7 +822,7 @@ Coût sur 5 ans (milliards de FCFA) & 11,0 & 11,0 & 12,4 & 19,8\\
 
 Trois enseignements :
 \begin{itemize}
-\item \textbf{La seconde bande est l'investissement le plus rentable.} Pour 1,4~milliard de FCFA avec nos hypothèses de coût, elle fait disparaître plus de la moitié des cellules saturées et multiplie le débit médian par 2,5.
+\item \textbf{La seconde bande est le premier levier.} Sans un seul pylône de plus, elle fait disparaître plus de la moitié des cellules saturées et multiplie le débit médian par 2,5.
 \item \textbf{Elle ne suffit pas.} Le signal à 1800~MHz ne couvre pas les bords de cellule. Leurs usagers restent sur la bande basse et la saturent. Il faut 58 sites de plus.
 \item \textbf{Le réglage des antennes a un prix.} Il réduit le recouvrement entre sites, donc l'interférence, mais aussi la part de la population secourue en cas de panne : de 44 à 20~\%. Un opérateur soumis à des coupures d'électricité doit peser ce choix. La densification ramène cette part à 65~\%.
 \end{itemize}
@@ -879,6 +909,13 @@ Nous avons placé 82 sites sans tenir compte du relief, puis évalué le même r
 \section{Extension d'un réseau en service}
 Nous partons d'un réseau \textbf{fictif} de 40 sites en motif régulier, qui couvre 50~\% de la population. Pour atteindre 95~\%, l'outil ajoute 52 sites, soit 92 au total. Un réseau neuf en demanderait 81. Les sites déjà construits au mauvais endroit coûtent donc 11 sites de plus, mais il n'y en a que 52 à bâtir.
 
+\section{Hors de Dakar : Touba}
+L'arrondissement de Ndame contient Touba, la deuxième ville du pays. L'étude a été faite sur le site en ligne, sans rien importer : 905\,320 habitants sur 968~km², une ville très dense entourée de villages.
+
+L'outil a retenu les hypothèses « Ville et campagne », puis placé \textbf{346 sites} à 800~MHz pour couvrir 95,0~\% de la population. Le dimensionnement seul en prévoyait 314. Les sites se resserrent d'eux-mêmes sur la ville et s'espacent dans la brousse. Le débit médian est de 16,5~Mbit/s et une seule cellule sur 1\,038 est saturée.
+
+Ce chiffre est celui d'un réseau à une bande basse et sans site existant. Il montre surtout que la même démarche s'applique ailleurs qu'à Dakar. Avant de l'utiliser, il faudrait mesurer sur place, comme pour Dakar.
+
 \section{Sensibilité aux hypothèses}
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{sensibilite.pdf}
@@ -900,8 +937,8 @@ Le travail est enregistré dans le navigateur et repris à l'ouverture suivante.
 
 \section{Cas 1 : étudier une zone nouvelle}
 \begin{enumerate}
-\item \textbf{Zone.} Garder Dakar ou importer un GeoJSON dont chaque polygone porte un nom et une population. Charger le relief en ligne.
-\item \textbf{Hypothèses.} Choisir la bande, les équipements et la part de marché (figure~\ref{fig:hyp}).
+\item \textbf{Zone.} Quatre façons de la choisir : les listes Région, Département, Arrondissement ; la recherche d'un lieu ; \emph{Pointer sur la carte} ou \emph{Dessiner un contour} ; l'import d'un fichier GeoJSON ou KML. La population et le relief se chargent seuls. Sans connexion, la population est répartie uniformément et le terrain supposé plat, et l'outil le dit.
+\item \textbf{Hypothèses.} Vérifier le milieu proposé (ville dense, ville et campagne, rural), choisir la bande, les équipements et la part de marché (figure~\ref{fig:hyp}).
 \item \textbf{Dimensionnement.} Lire le nombre de sites et savoir s'il est fixé par la couverture ou par la capacité.
 \item \textbf{Placement.} Placer, puis régler les antennes.
 \item \textbf{Capacité.} Ajouter la seconde bande, puis des sites si des cellules restent saturées.
@@ -911,6 +948,10 @@ Le travail est enregistré dans le navigateur et repris à l'ouverture suivante.
 \end{enumerate}
 
 \ecran{ecran-hypotheses.jpg}{Étape Hypothèses. Toutes les valeurs sont modifiables et la carte se met à jour.}{fig:hyp}
+
+\paragraph{Ajouter ses propres cartes.} Dans \textbf{Zone}, la partie \emph{Cartes et plans} accepte trois choses : l'adresse d'un serveur de tuiles, celui de l'opérateur par exemple ; un plan scanné, avec les coordonnées de ses bords ; une couche GeoJSON ou KML, comme un tracé de fibre.
+
+\paragraph{Grande zone.} Les mailles grandissent avec la surface. Pour une région entière, l'outil sert au dimensionnement. Pour placer les sites un par un, il faut descendre au département ou à l'arrondissement. L'outil prévient quand les mailles sont trop grossières.
 
 \section{Cas 2 : compléter un réseau en service}
 \begin{enumerate}
@@ -929,7 +970,7 @@ Dans \textbf{Capacité}, entrer la croissance attendue et projeter sur six ans. 
 \caption{Formats d'échange}
 \begin{tabularx}{\linewidth}{lX}
 \toprule Format & Usage\\ \midrule
-CSV & Tableur, ou réimport dans Jokko RAN\\
+CSV & Tableur, ou réimport dans Jokko RAN. Un second tableau donne la couverture par secteur\\
 KML & Google Earth, visite de sites\\
 GeoJSON & QGIS et autres logiciels de cartographie\\
 Tables Atoll & Deux fichiers, sites et émetteurs, à associer aux colonnes lors de l'import\\
@@ -938,7 +979,7 @@ Impression & Rapport d'étude avec carte, résultats et liste des sites\\
 \bottomrule\end{tabularx}\end{table}
 L'import dans Atoll n'a pas été testé, faute de licence.
 
-\ecran{ecran-bilan.jpg}{Étape Bilan : coût, comparaison de scénarios et exports.}{fig:bilan}
+\ecran{ecran-bilan.jpg}{Étape Bilan : indicateurs, couverture par secteur, scénarios et exports.}{fig:bilan}
 
 \chapter{Démonstration et installation}\label{ch:demo}
 \section{Trois façons de l'utiliser}
@@ -956,7 +997,7 @@ Le dépôt contient aussi de quoi fabriquer un AppImage et les versions Windows 
 \paragraph{En ligne de commande.} Pour un serveur ou un traitement par lots, une commande enchaîne toute l'étude et écrit dix fichiers de résultats :
 \begin{verbatim}
 node bin/jokko-ran.js --capacite --simulation 50 --sortie dakar
-Zone de 82 km², 1278469 habitants, 8201 mailles.
+Zone de 82 km², 1278469 habitants, 8201 mailles, hypothèses « Ville dense ».
 Placement : 100 sites, dont 0 en service.
 Capacité : 158 sites, 137 à deux bandes.
 Population couverte : 99.6 %. Cellules saturées : 0.
@@ -967,7 +1008,7 @@ Population couverte : 99.6 %. Cellules saturées : 0.
 \caption{Démonstration en huit minutes}
 \begin{tabularx}{\linewidth}{llX}
 \toprule Temps & Étape & À montrer\\ \midrule
-0 min & Zone & Couches Population et Relief : l'aéroport est vide, les Mamelles ressortent\\
+0 min & Zone & Couches Population et Relief : l'aéroport est vide, les Mamelles ressortent. Chercher Touba et montrer le découpage proposé\\
 1 min & Dimensionnement & Le bilan de liaison et le lien qui limite\\
 2 min & Placement & Placer, puis régler les antennes, et lire le tableau avant et après\\
 3 min & Simulation & 60 \% d'usagers servis malgré 99 \% de couverture\\
@@ -978,7 +1019,7 @@ Population couverte : 99.6 %. Cellules saturées : 0.
 \bottomrule\end{tabularx}\end{table}
 
 \chapter{Campagne de tests}\label{ch:recette}
-Les tests automatiques vérifient les calculs. Cette campagne vérifie l'application comme un utilisateur la voit. Les essais T01 et T02 demandent une connexion et sont faits à la main. Les essais T03 à T12 ont été joués par un navigateur piloté (Chrome 159, Ubuntu 24.04), le 26 décembre 2026, qui a pris les captures. Avant de commencer, choisir \textbf{Repartir de zéro} dans l'étape Zone.
+Les tests automatiques vérifient les calculs. Cette campagne vérifie l'application comme un utilisateur la voit. Tous ont été joués le 30 décembre 2026 par un navigateur piloté, qui a pris les captures. T01, T02 et T13 l'ont été sur le site en ligne, avec les vrais services. Les autres l'ont été en local (Chrome 159, Ubuntu 24.04). Avant de commencer, choisir \textbf{Repartir de zéro} dans l'étape Zone.
 
 \input{mes-tests}\bigskip
 
@@ -996,20 +1037,22 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 \essai{T11}{Application Linux}{Installer le paquet \texttt{.deb}, lancer Jokko RAN depuis le menu, couper la connexion et relancer.}{L'application s'ouvre et calcule sans connexion.}
 \essai{T12}{Mesures réelles}{Hypothèses : 1800~MHz, 20~MHz. Mesures : importer le relevé d'Édimbourg (\texttt{mesures/README.md}).}{L'erreur du modèle calibré est plus faible que celle du modèle d'origine sur les points de contrôle.}
 
+\essai{T13}{Étudier une zone hors de Dakar}{Sur le site en ligne, chercher Touba dans l'étape Zone, choisir l'arrondissement de Ndame. Ouvrir le Bilan.}{La population et le relief se chargent seuls. Un réseau couvre au moins 95~\% des habitants.}
+
 \chapter{Discussion}
 \section{Ce que l'outil peut apporter à un opérateur}
 \begin{itemize}
 \item \textbf{Aller vite sur un avant-projet.} Un scénario complet pour Dakar prend moins d'une minute de calcul.
 \item \textbf{Discuter une proposition.} Le nombre de sites annoncé par un fournisseur peut être comparé à un calcul indépendant et lisible.
 \item \textbf{Hiérarchiser.} La courbe de placement montre ce que rapporte chaque site. La liste des sites critiques indique où renforcer l'énergie.
-\item \textbf{Garder ses données.} Rien n'est envoyé à un serveur, hormis les demandes de fonds de carte, de relief et de pylônes.
+\item \textbf{Garder ses données.} Rien n'est envoyé à un serveur, hormis les demandes de fonds de carte, de relief, de population, de lieux et de pylônes.
 \end{itemize}
 
 \section{Limites}
 \begin{itemize}
 \item Aucune mesure n'a été faite à Dakar. Le modèle a été comparé à des mesures d'autres villes (section~\ref{sec:reel}), et la bande de 800~MHz y est trop peu représentée pour conclure. Les résultats n'ont pas été comparés à un réseau réel ni à Atoll.
 \item Les bâtiments ne sont pas modélisés un par un.
-\item La population est uniforme sur la partie bâtie de chaque arrondissement. Le trafic de jour repose sur des coefficients saisis à la main, pas sur des déplacements mesurés.
+\item À Dakar, la population est uniforme sur la partie bâtie de chaque arrondissement. Le trafic de jour repose sur des coefficients saisis à la main, pas sur des déplacements mesurés.
 \item La base de l'ANAT est au 1/200\,000 et date d'avant 2015. L'ancien aéroport y figure comme zone inhabitée.
 \item Les emplacements sont théoriques : ni la disponibilité des terrains ni l'accord des riverains ne sont pris en compte.
 \item Les liaisons de transmission sont vérifiées sur le relief seul. Un immeuble peut les couper.
@@ -1017,14 +1060,15 @@ Les tests automatiques vérifient les calculs. Cette campagne vérifie l'applica
 \item Seul le LTE est traité. GSM, UMTS et 5G ne le sont pas.
 \item La simulation porte sur le lien descendant. Le montant est traité par le bilan de liaison.
 \item La consommation électrique ne compte pas la climatisation.
-\item Les coûts par défaut sont des ordres de grandeur, pas des devis.
+\item L'outil est technique : il ne chiffre pas les budgets.
+\item Hors de Dakar, la répartition des habitants vient d'une estimation de 2020. Les limites administratives datent de 2019 et sont simplifiées.
 \end{itemize}
 
 \section{Suite du travail}
 \begin{enumerate}
 \item Mesurer le RSRP à Dakar sur deux ou trois sites et calibrer le modèle. Le protocole est rédigé dans le dossier \texttt{docs} du dépôt.
 \item Comparer un scénario avec Atoll, à hypothèses égales.
-\item Affiner la population avec les limites des communes et des données de bâti.
+\item Affiner la population de Dakar avec les limites des communes et des données de bâti.
 \item Ajouter des petites cellules, que la simulation d'événements montre nécessaires.
 \item Étendre le moteur à la 5G, dont le modèle de propagation est déjà en place, puis au GSM et à l'UMTS, pour se rapprocher d'une alternative libre complète à Atoll.
 \end{enumerate}
@@ -1051,6 +1095,8 @@ JavaScript, Leaflet, Node.js, Electron, Python (Matplotlib, Shapely, SciPy), \La
 \bibitem{atoll} Forsk, \emph{Atoll}, brochures commerciales (versions 2.8 à 3.3) et supports de formation LTE (versions 3.1 à 3.3).
 \bibitem{ansd} ANSD, \emph{Cinquième recensement général de la population et de l'habitat (RGPH-5)}, 2023. Populations communales consultées sur vie-publique.sn.
 \bibitem{geob} D. Runfola et al., « geoBoundaries: A global database of political administrative boundaries », \emph{PLoS ONE}, 15(4), e0231866, 2020.
+\bibitem{worldpop} WorldPop, Université de Southampton, \emph{Global 100m Population}, CC BY 4.0, \url{https://www.worldpop.org}.
+\bibitem{degurba} Union européenne, FAO, ONU-Habitat, OCDE et Banque mondiale, \emph{Applying the Degree of Urbanisation}, Eurostat, 2021.
 \bibitem{anat} ANAT, \emph{Base topographique du Sénégal au 1/200\,000}, feuille ND-28-XIII, basegeo.gouv.sn.
 \bibitem{terrain} Tilezen et Amazon Web Services, \emph{Terrain Tiles}, Registry of Open Data on AWS.
 \bibitem{osm} Contributeurs d'OpenStreetMap, licence ODbL, \url{https://www.openstreetmap.org/copyright}. OpenTopoMap, CC BY-SA. EOX, \emph{Sentinel-2 cloudless} 2016.
@@ -1088,8 +1134,7 @@ Hauteur des sites & 30 & m\\ Tilt initial & 6 & degrés\\ RSRP minimal au mobile
 Perte de pénétration & 15 & dB\\ Écart type du masque & 8 & dB\\ Probabilité en bord & 75 & \%\\
 Puissance du mobile & 23 & dBm\\ Facteur de bruit du mobile, de l'eNodeB & 7 ; 2,5 & dB\\
 Débit montant en bord & 256 & kbit/s\\ Bande utile après signalisation & 75 & \%\\
-Charge cible du dimensionnement & 70 & \%\\ Efficacité moyenne du dimensionnement & 1,7 & bit/s/Hz\\ \midrule
-Nouveau site & 65 & millions de FCFA\\ Bande ajoutée à un site & 18 & millions de FCFA\\ Exploitation & 9 & millions de FCFA par an\\
+Charge cible du dimensionnement & 70 & \%\\ Efficacité moyenne du dimensionnement & 1,7 & bit/s/Hz\\
 \bottomrule\end{tabular}\end{table}
 
 \chapter{Glossaire}
