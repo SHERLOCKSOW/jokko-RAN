@@ -41,7 +41,7 @@ function moindresCarres(xs, ys) {
 
 const rmse = (e) => Math.sqrt(e.reduce((s, x) => s + x * x, 0) / e.length);
 
-// `milieuDe` donne le milieu (1 ville, 0 campagne) d'un point, pour un modèle mixte.
+// `milieuDe` donne le milieu (de 0 en campagne à 1 en ville) d'un point, pour un modèle mixte.
 export function calibrer(points, radio, milieuDe = () => 1) {
   if (points.length < 20) throw new Error(`Il faut au moins 20 mesures valides, le fichier en contient ${points.length}.`);
   const neutre = { ...radio, correction: { a: 0, b: 0 } };

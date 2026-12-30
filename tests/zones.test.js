@@ -47,10 +47,11 @@ test('RMa : valeurs calculées à part avec le tableau 7.4.1-1 de TR 38.901', ()
   proche(rmaLos(4000, 1800, 35, 1.5), 119.3378, 1e-3); proche(rmaNlos(4000, 1800, 35, 1.5), 147.8992, 1e-3);
 });
 
-test('modèle mixte : UMa en ville, RMa en campagne', () => {
+test('modèle mixte : UMa en ville, RMa en campagne, la moyenne dans un bourg', () => {
   const radio = { ...radioParDefaut(), modele: 'mixte' };
   assert.equal(affaiblissement(radio, 1500, 35, 1), umaMoyen(1500, 800, 35, 1.5));
   assert.equal(affaiblissement(radio, 1500, 35, 0), rmaMoyen(1500, 800, 35, 1.5));
+  proche(affaiblissement(radio, 1500, 35, 0.5), (umaMoyen(1500, 800, 35, 1.5) + rmaMoyen(1500, 800, 35, 1.5)) / 2, 1e-9);
   assert.equal(affaiblissement(radioParDefaut(), 1500, 35, 0), umaMoyen(1500, 800, 35, 1.5));
 });
 
@@ -71,7 +72,7 @@ test('une grille de population se répartit sans perte ni double compte', () => 
 });
 
 test('ville et campagne sont classées par densité, et la campagne demande moins de sites', () => {
-  const zones = [{ ...deux[0], population: 200000 }, { ...deux[1], population: 2000 }];
+  const zones = [{ ...deux[0], population: 400000 }, { ...deux[1], population: 2000 }];
   const t = creerTerritoire(zones, 250);
   const part = (i) => { let n = 0, u = 0; t.zone.forEach((z, p) => { if (z === i) { n++; u += t.milieu[p]; } }); return u / n; };
   assert.ok(part(0) > 0.95 && part(1) < 0.1);

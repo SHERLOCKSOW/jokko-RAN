@@ -135,11 +135,11 @@ export function demandeParMaille(territoire, trafic, { evenement = null, croissa
   return d;
 }
 
-// Part de la surface de chaque zone classée en ville.
-export function partUrbaine(t) {
-  const n = t.zones.map(() => 0), u = t.zones.map(() => 0);
-  t.zone.forEach((z, p) => { n[z]++; u[z] += t.milieu[p]; });
-  return n.map((v, i) => (v ? u[i] / v : 1));
+// Part de la surface de chaque zone en ville, en bourg et en campagne.
+export function partsMilieux(t) {
+  const n = t.zones.map(() => [0, 0, 0]);
+  t.zone.forEach((z, p) => { n[z][2 - 2 * t.milieu[p]]++; });
+  return n.map((v) => { const s = v[0] + v[1] + v[2]; return s ? v.map((x) => x / s) : [1, 0, 0]; });
 }
 
 export function dimensionner(territoire, radio, trafic) {
@@ -151,7 +151,8 @@ export function dimensionner(territoire, radio, trafic) {
   const surfaceSite = surfaceDe(rayon);
   // Avec un modèle mixte, la campagne d'une zone demande moins de sites que sa partie bâtie.
   const rayonRural = MODELES[radio.modele].rural ? rayonCellule(radio, mapl, 0) : null;
-  const ville = partUrbaine(territoire);
+  const parts = rayonRural === null ? null : partsMilieux(territoire);
+  const surfaces = parts && [1, 0.5, 0].map((m) => surfaceDe(rayonCellule(radio, mapl, m)));
   const debitCellule = trafic.efficaciteMoyenne * radio.largeurBande * PART_UTILE_DL;
   const capaciteSite = 3 * debitCellule * (trafic.chargeCible / 100);
 
@@ -159,7 +160,7 @@ export function dimensionner(territoire, radio, trafic) {
   const zones = territoire.zones.map((z, i) => {
     const demande = traficHeureChargee(z.population, trafic);
     demande.mbps *= poids[i];
-    const couverture = Math.ceil(rayonRural ? z.surfaceKm2 * (ville[i] / surfaceSite + (1 - ville[i]) / surfaceDe(rayonRural)) : z.surfaceKm2 / surfaceSite);
+    const couverture = Math.ceil(z.surfaceKm2 * (parts ? parts[i].reduce((s, p, k) => s + p / surfaces[k], 0) : 1 / surfaceSite));
     const capacite = Math.ceil(demande.mbps / capaciteSite);
     return {
       nom: z.nom, surfaceKm2: z.surfaceKm2, population: z.population, ...demande,

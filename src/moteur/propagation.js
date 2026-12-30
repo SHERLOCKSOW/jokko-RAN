@@ -78,10 +78,12 @@ export const MODELES = {
 };
 
 // `correction` vient de la calibration sur mesures : L' = L + a + b.log10(d / 100 m).
-// `milieu` : 1 en ville, 0 en campagne. Il ne compte que pour un modèle mixte.
+// `milieu` : 1 en ville, 0 en campagne, 0,5 dans un bourg (moyenne des deux modèles en dB).
+// Il ne compte que pour un modèle mixte.
 export function affaiblissement(radio, d, hb, milieu = 1) {
   const m = MODELES[radio.modele];
-  const L = (milieu || !m.rural ? m.calcul : m.rural)(d, radio.frequence, hb, radio.hauteurMobile);
+  const de = (calcul) => calcul(d, radio.frequence, hb, radio.hauteurMobile);
+  const L = !m.rural || milieu === 1 ? de(m.calcul) : milieu === 0 ? de(m.rural) : milieu * de(m.calcul) + (1 - milieu) * de(m.rural);
   const { a = 0, b = 0 } = radio.correction ?? {};
   return L + a + b * log10(Math.max(d, 10) / 100);
 }

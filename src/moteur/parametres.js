@@ -79,8 +79,9 @@ export const PROFILS = {
 
 // Profil conseillé d'après la part des habitants et de la surface classées en ville.
 export function profilConseille(t) {
-  const habitants = t.pop.reduce((s, v, p) => s + (t.milieu[p] ? v : 0), 0) / t.populationTotale;
-  const surface = t.milieu.reduce((s, v) => s + v, 0) / t.n;
-  return habitants > 0.9 && surface > 0.5 ? 'dense' : habitants > 0.3 ? 'moyen' : 'rural';
+  const ville = (p) => (t.milieu[p] === 1 ? 1 : 0);
+  const habitants = t.pop.reduce((s, v, p) => s + v * ville(p), 0) / t.populationTotale;
+  const surface = t.pop.reduce((s, _, p) => s + ville(p), 0) / t.n;
+  return surface > 0.6 ? 'dense' : habitants > 0.3 ? 'moyen' : 'rural';
 }
 export const profilActif = (radio) => Object.keys(PROFILS).find((k) => Object.entries(PROFILS[k].radio).every(([c, v]) => radio[c] === v)) ?? null;

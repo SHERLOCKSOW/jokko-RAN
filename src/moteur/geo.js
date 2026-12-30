@@ -92,12 +92,12 @@ export function creerTerritoire(zones, pas = 100, habite = null) {
   return t;
 }
 
-// Densité à partir de laquelle un lieu compte comme urbain : seuil des zones urbaines du
-// « degré d'urbanisation » des Nations unies, qui se lit sur des carrés de 1 km².
-export const DENSITE_URBAINE = 300;
+// Seuils du « degré d'urbanisation » des Nations unies, en habitants par km² sur des carrés
+// de 1 km de côté : centre urbain, puis bourg ou banlieue.
+export const DENSITE_VILLE = 1500, DENSITE_BOURG = 300;
 
-// Classe chaque maille en ville (1) ou campagne (0) selon la densité moyenne dans un carré
-// d'environ 1 km de côté, pour ne pas dépendre de la taille des mailles.
+// Classe chaque maille en ville (1), bourg (0,5) ou campagne (0) selon la densité moyenne dans
+// un carré d'environ 1 km de côté, pour ne pas dépendre de la taille des mailles.
 export function classerMilieu(t) {
   const { colonnes: C, lignes: L } = t;
   const cumul = new Float64Array((C + 1) * (L + 1)), brut = new Float64Array(C * L);
@@ -107,11 +107,12 @@ export function classerMilieu(t) {
     cumul[(l + 1) * (C + 1) + c + 1] = cumul[l * (C + 1) + c + 1] + s;
   }
   const r = Math.max(0, Math.round((1000 / t.pas - 1) / 2)), km2 = (t.pas / 1000) ** 2;
-  t.milieu = Uint8Array.from(t.cellule, (i) => {
+  t.milieu = Float32Array.from(t.cellule, (i) => {
     const c = i % C, l = (i - c) / C;
     const c0 = Math.max(0, c - r), c1 = Math.min(C, c + r + 1), l0 = Math.max(0, l - r), l1 = Math.min(L, l + r + 1);
     const s = cumul[l1 * (C + 1) + c1] - cumul[l0 * (C + 1) + c1] - cumul[l1 * (C + 1) + c0] + cumul[l0 * (C + 1) + c0];
-    return s / ((c1 - c0) * (l1 - l0) * km2) >= DENSITE_URBAINE ? 1 : 0;
+    const densite = s / ((c1 - c0) * (l1 - l0) * km2);
+    return densite >= DENSITE_VILLE ? 1 : densite >= DENSITE_BOURG ? 0.5 : 0;
   });
   t.version = (t.version ?? 0) + 1;
 }
