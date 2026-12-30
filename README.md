@@ -5,7 +5,11 @@ Outil de planification de l'interface radio LTE, appliqué au département de Da
 
 Conception et réalisation d'un outil de planification de l'interface radio pour les réseaux LTE : projet 4 du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supérieure Polytechnique de Dakar.
 
-![Couverture RSRP de Dakar](docs/couverture.png)
+**[Ouvrir l'application](https://sherlocksow.github.io/jokko-ran/)** | [Lire le rapport (PDF)](rapport/rapport.pdf) | [Installer sous Linux](#installer-sous-linux)
+
+![Démonstration : du dimensionnement au réseau final de Dakar](docs/demo.gif)
+
+La démonstration en une phrase : à Dakar, 100 sites couvrent 99 % de la population, mais seulement 60 % des usagers obtiennent 2 Mbit/s à l'heure chargée. Avec une seconde bande et 58 sites de plus, on passe à 97 %. Le trafic est une hypothèse, modifiable dans l'outil.
 
 ## Pourquoi ce projet
 
@@ -32,13 +36,42 @@ La fiche d'un site permet de le déplacer, de simuler sa panne, de lire son pér
 
 Fonds de carte : OpenStreetMap, OpenTopoMap, Sentinel-2, ou un plan embarqué qui fonctionne sans connexion.
 
+## Comment ça marche
+
+```mermaid
+flowchart LR
+  A[Population, relief,<br>paramètres radio] --> B[Bilan de liaison<br>et propagation UMa]
+  B --> C[Placement glouton<br>des sites]
+  C --> D[Réglage des azimuts<br>et des tilts]
+  D --> E[Charge des cellules<br>par point fixe]
+  E -->|cellules saturées| F[Seconde bande<br>ou nouveaux sites]
+  F --> E
+  E --> G[Fréquences, PCI,<br>PRACH]
+  G --> H[Simulation, coût,<br>exports]
+```
+
+1. **Bilan de liaison.** On calcule la perte maximale tolérée entre l'antenne et le téléphone. Elle donne la portée : 724 m à 800 MHz avec les réglages par défaut.
+2. **Placement.** L'algorithme ajoute un site à la fois, celui qui couvre le plus de monde en plus, relief compris.
+3. **Charge.** Une cellule chargée brouille ses voisines, qui se chargent à leur tour. On répète le calcul jusqu'à l'équilibre.
+4. **Renfort.** Tant que des cellules débordent, l'outil ajoute une bande haute, puis des sites.
+5. **Identités.** Une coloration de graphe donne les PCI : deux voisines n'ont jamais le même.
+6. **Simulation.** On tire des milliers d'usagers au hasard et on compte ceux qui sont servis.
+
+Les formules, les choix et les preuves sont dans le [rapport](rapport/rapport.pdf).
+
+| Simulation d'usagers | Fréquences et PCI |
+|---|---|
+| ![Simulation](rapport/figures/ecran-simulation.jpg) | ![Fréquences et PCI](rapport/figures/ecran-frequences.jpg) |
+| **Réseau final** | **Profil de terrain** |
+| ![Capacité](rapport/figures/ecran-capacite.jpg) | ![Profil](rapport/figures/ecran-profil.jpg) |
+
 ## Face à des mesures réelles
 
 Sur 66 sites LTE d'Édimbourg à 1800 MHz, l'écart moyen du modèle est de 1 dB, et l'erreur RMSE de 9 dB après calage, mesurée sur des sites que le calage n'a pas vus. Sur un campus du Nigeria, l'écart atteint 27 dB avant calage : il faut mesurer avant de construire. Détails et données dans [mesures/](mesures/README.md).
 
 ## Installer sous Linux
 
-Le paquet `.deb` se trouve dans l'onglet Releases du dépôt, une fois une version étiquetée (`git tag v2.0.0 && git push --tags`) :
+Télécharger le paquet `.deb` dans [Releases](https://github.com/SHERLOCKSOW/jokko-ran/releases), puis :
 
 ```bash
 sudo apt install ./jokko-ran-2.0.0-linux-amd64.deb
@@ -91,12 +124,12 @@ mesures/        relevés publics pour contrôler le modèle
 tests/          tests unitaires
 scripts/        scénarios du rapport
 rapport/        rapport LaTeX, figures et résultats
-docs/           protocole de mesure
+docs/           protocole de mesure, questionnaire, images
 ```
 
 ## Limites connues
 
-- Les résultats n'ont pas encore été comparés à des mesures de terrain.
+- Aucune mesure n'a encore été faite à Dakar. Les comparaisons portent sur Édimbourg et Ota (Nigeria).
 - Les bâtiments ne sont pas modélisés un par un.
 - La population est uniforme sur la partie bâtie de chaque arrondissement.
 - Les emplacements proposés sont théoriques : la disponibilité des terrains n'est pas vérifiée.
