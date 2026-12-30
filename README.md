@@ -5,7 +5,7 @@ Outil de planification de l'interface radio LTE, appliqué au département de Da
 
 Conception et réalisation d'un outil de planification de l'interface radio pour les réseaux LTE : projet 4 du module Ingénierie des réseaux (Dr Fall), Master 2 SRT, École Supérieure Polytechnique de Dakar.
 
-**[Ouvrir l'application](https://sherlocksow.github.io/jokko-ran/)** | [Lire le rapport (PDF)](rapport/rapport.pdf) | [Installer sous Linux](#installer-sous-linux)
+**[Ouvrir l'application](https://sherlocksow.github.io/jokko-RAN/)** | [Lire le rapport (PDF)](rapport/rapport.pdf) | [Installer sous Linux](#installer-sous-linux)
 
 ![Démonstration : du dimensionnement au réseau final de Dakar](docs/demo.gif)
 
@@ -71,7 +71,7 @@ Sur 66 sites LTE d'Édimbourg à 1800 MHz, l'écart moyen du modèle est de 1 dB
 
 ## Installer sous Linux
 
-Télécharger le paquet `.deb` dans [Releases](https://github.com/SHERLOCKSOW/jokko-ran/releases), puis :
+Télécharger le paquet `.deb` dans [Releases](https://github.com/SHERLOCKSOW/jokko-RAN/releases), puis :
 
 ```bash
 sudo apt install ./jokko-ran-2.0.0-linux-amd64.deb
@@ -92,8 +92,8 @@ node bin/jokko-ran.js --aide
 Aucune dépendance à installer, un serveur de fichiers suffit :
 
 ```bash
-git clone https://github.com/SHERLOCKSOW/jokko-ran.git
-cd jokko-ran
+git clone https://github.com/SHERLOCKSOW/jokko-RAN.git
+cd jokko-RAN
 python3 -m http.server 8080
 ```
 
