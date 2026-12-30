@@ -122,10 +122,18 @@ export async function chargerPopulation([lonMin, latMin, lonMax, latMax], { prog
 
 const GEOCODEUR = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
 
+// Le Sénégal d'abord, puis le reste du monde.
 export async function chercherLieu(texte) {
-  const q = new URLSearchParams({ SingleLine: texte, f: 'json', maxLocations: 6, outFields: 'Type,Country,LongLabel', langCode: 'FR' });
-  const { candidates = [] } = await lireJson(`${GEOCODEUR}/findAddressCandidates?${q}`);
-  return candidates.map((c) => ({ nom: String(c.attributes?.LongLabel || c.address), lon: c.location.x, lat: c.location.y, pays: c.attributes?.Country ?? '' }));
+  const chercher = async (plus) => {
+    const q = new URLSearchParams({ SingleLine: texte, f: 'json', maxLocations: 5, outFields: 'Type,Country,LongLabel', langCode: 'FR', ...plus });
+    const { candidates = [] } = await lireJson(`${GEOCODEUR}/findAddressCandidates?${q}`);
+    return candidates.map((c) => ({ nom: String(c.attributes?.LongLabel || c.address), lon: c.location.x, lat: c.location.y, pays: c.attributes?.Country ?? '' }));
+  };
+  const listes = await Promise.all([chercher({ sourceCountry: 'SEN' }), chercher({})]);
+  // Deux réponses à moins de 5 km l'une de l'autre désignent le même lieu.
+  const gardes = [];
+  for (const l of listes.flat()) if (!gardes.some((g) => Math.hypot(g.lon - l.lon, g.lat - l.lat) < 0.045)) gardes.push(l);
+  return gardes.slice(0, 7);
 }
 
 export async function paysDe(lon, lat) {
