@@ -1,5 +1,5 @@
 name: Applications de bureau
-# Se lance quand on pousse une étiquette de version (git tag v2.0.0 && git push --tags),
+# Se lance quand on publie une version sur GitHub ou qu'on pousse une étiquette (v2.0.0),
 # ou à la main depuis l'onglet Actions.
 on:
   push:
@@ -39,5 +39,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: paquets, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" paquets/* --repo "$GITHUB_REPOSITORY" --generate-notes
+      # Crée la version, ou complète celle publiée à la main sur GitHub.
+      - run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" paquets/* --repo "$GITHUB_REPOSITORY" --clobber
         env: { GH_TOKEN: '${{ github.token }}' }
