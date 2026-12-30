@@ -112,6 +112,17 @@ node scripts/exporter_controle.js && python3 scripts/controle_independant.py
 
 Après une première visite, l'application s'ouvre sans connexion.
 
+## Intégration et déploiement continus
+
+Deux automatisations tournent sur GitHub Actions :
+
+| Quand | Ce qui se passe | Fichier |
+|---|---|---|
+| À chaque envoi sur `main` | Les 58 tests et le contrôle en Python. S'ils réussissent, le site est mis en ligne | `.github/workflows/pages.yml` |
+| À chaque version (`v2.0.0`) | Fabrication des paquets Linux, Windows et macOS, ajoutés à la version | `.github/workflows/bureau.yml` |
+
+Si un test échoue, le site reste sur la dernière version qui marchait.
+
 ## Organisation
 
 ```
