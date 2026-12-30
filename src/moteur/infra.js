@@ -7,7 +7,7 @@ const VIDE = 130, PENTE = 4.7, PUISSANCE_EMETTEUR = 20;
 
 // La charge calculée est celle de l'heure chargée ; la moyenne du jour s'en déduit par la part
 // du trafic quotidien écoulée pendant cette heure.
-export function consommation(sites, pred, { partHeureChargee }, { autonomie, tarif }) {
+export function consommation(sites, pred, { partHeureChargee }, { autonomie }) {
   const parSite = new Map(sites.map((s) => [s, { pointe: 0, moyenne: 0 }]));
   const moyenne = Math.min(1, 100 / 24 / partHeureChargee);
   for (const couche of [pred, pred.haute]) {
@@ -22,7 +22,7 @@ export function consommation(sites, pred, { partHeureChargee }, { autonomie, tar
   const liste = [...parSite].map(([site, e]) => ({ site, ...e, batterie: (e.pointe * autonomie) / 0.8 / 1000 }));
   const kWhAn = liste.reduce((s, e) => s + e.moyenne, 0) * 8.766;
   return {
-    sites: liste, kWhAn, coutAn: (kWhAn * tarif) / 1e6,
+    sites: liste, kWhAn,
     puissanceMoyenne: liste.length ? liste.reduce((s, e) => s + e.pointe, 0) / liste.length : 0,
     batterieMax: Math.max(0, ...liste.map((e) => e.batterie)),
     batterieTotale: liste.reduce((s, e) => s + e.batterie, 0),

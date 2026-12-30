@@ -68,16 +68,27 @@ def trouver(point, unites):
 
 regions, departements = list(lire(1)), list(lire(2))
 region_de = {nom: trouver(interieur(polys), regions) for nom, polys in departements}
+# Habitants par arrondissement : le recensement du département, réparti comme WorldPop 2020
+# (scripts/preparer_population.html).
+worldpop = json.load(open('scripts/worldpop-arrondissements.json'))
+total = {}
+for cle, n in worldpop.items():
+    total[cle.split('/')[0]] = total.get(cle.split('/')[0], 0) + n
 lignes, vus = [], set()
 for nom, polys in sorted(lire(3)):
     d = trouver(interieur(polys), departements)
     vus.add(d)
     arr = [[[round(x, 4), round(y, 4)] for x, y in a] for a in polys if aire(a) > 1e-6 or len(polys) == 1]
     arr = [[p for i, p in enumerate(a) if i == 0 or p != a[i - 1]] for a in arr]
-    lignes.append(json.dumps([ACCENTS.get(nom, nom), ACCENTS.get(d, d), arr], ensure_ascii=False, separators=(',', ':')))
+    a, b = ACCENTS.get(nom, nom), ACCENTS.get(d, d)
+    habitants = round(RECENSEMENT[d] * worldpop[f'{b}/{a}'] / total[b])
+    lignes.append(json.dumps([a, b, habitants, arr], ensure_ascii=False, separators=(',', ':')))
 assert vus == set(RECENSEMENT), set(RECENSEMENT) ^ vus
 with open('donnees/senegal.js', 'w') as f:
-    f.write('// Limites : geoBoundaries gbOpen SEN ADM3 (OCHA ROWCA, 2019, CC BY 3.0 IGO).\n// Population : ANSD, RGPH-5 (2023), par département. Fabriqué par scripts/preparer_senegal.py.\n')
+    f.write('// Limites : geoBoundaries gbOpen SEN ADM3 (OCHA ROWCA, 2019, CC BY 3.0 IGO).\n// Population : ANSD, RGPH-5 (2023), par département, répartie entre arrondissements\n// comme WorldPop 2020 (estimation). Fabriqué par scripts/preparer_senegal.py.\n')
     f.write('// Département : [région, habitants]\nexport const departements = ' + json.dumps({ACCENTS.get(d, d): [ACCENTS.get(region_de[d], region_de[d]), n] for d, n in sorted(RECENSEMENT.items())}, ensure_ascii=False) + ';\n')
-    f.write('// Arrondissement : [nom, département, contours]\nexport const arrondissements = [\n' + ',\n'.join(lignes) + ',\n];\n')
+    f.write('// Arrondissement : [nom, département, habitants estimés, contours]\nexport const arrondissements = [\n' + ',\n'.join(lignes) + ',\n];\n')
+for d, n in sorted(RECENSEMENT.items()):
+    print(f'{d:20} RGPH-5 {n:8}  WorldPop 2020 {total[ACCENTS.get(d, d)]:8}  rapport {total[ACCENTS.get(d, d)] / n:.2f}')
+print('Total WorldPop', sum(total.values()), 'RGPH-5', sum(RECENSEMENT.values()))
 print(len(lignes), 'arrondissements')

@@ -65,14 +65,22 @@ export const traficParDefaut = () => ({
 export const couche2ParDefaut = () => ({ frequence: 1800, largeurBande: 20, puissance: 46, gainAntenne: 17 });
 
 // 19 % par an : Ericsson Mobility Report, juin 2025, trafic par smartphone en Afrique subsaharienne.
-export const energieParDefaut = () => ({ autonomie: 4, tarif: 150, croissance: 19, horizon: 0 });
+export const energieParDefaut = () => ({ autonomie: 4, croissance: 19, horizon: 0 });
 
 export const evenementParDefaut = () => ({ personnes: 50000, rayon: 400, intensite: 3 });
 
-// Ordres de grandeur à remplacer par les devis de l'opérateur.
-export const coutsParDefaut = () => ({
-  capexSite: 65,   // millions de FCFA : pylône, énergie, trois secteurs, transmission
-  opexAnnuel: 9,   // millions de FCFA par site et par an
-  capexCouche2: 18, // millions de FCFA : radios et antennes d'une bande de plus sur un site équipé
-  annees: 5,
-});
+// Jeux d'hypothèses de départ selon le milieu. Pénétration rurale : 9 dB, moyenne d'un
+// véhicule dans 3GPP TR 38.901 (7.4.3.2), pour un usage dehors, en voiture ou sous un toit léger.
+export const PROFILS = {
+  dense: { nom: 'Ville dense', radio: { modele: 'uma', hauteurSite: 30, tilt: 6, penetration: 15, debitMontant: 256 } },
+  moyen: { nom: 'Ville et campagne', radio: { modele: 'mixte', hauteurSite: 35, tilt: 4, penetration: 12, debitMontant: 256 } },
+  rural: { nom: 'Rural', radio: { modele: 'mixte', hauteurSite: 45, tilt: 2, penetration: 9, debitMontant: 128 } },
+};
+
+// Profil conseillé d'après la part des habitants et de la surface classées en ville.
+export function profilConseille(t) {
+  const habitants = t.pop.reduce((s, v, p) => s + (t.milieu[p] ? v : 0), 0) / t.populationTotale;
+  const surface = t.milieu.reduce((s, v) => s + v, 0) / t.n;
+  return habitants > 0.9 && surface > 0.5 ? 'dense' : habitants > 0.3 ? 'moyen' : 'rural';
+}
+export const profilActif = (radio) => Object.keys(PROFILS).find((k) => Object.entries(PROFILS[k].radio).every(([c, v]) => radio[c] === v)) ?? null;

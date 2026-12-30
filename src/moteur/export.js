@@ -1,18 +1,8 @@
-// Coûts et formats d'échange.
+// Formats d'échange.
 import { lireZones } from './geo.js';
 import { MODELES } from './propagation.js';
 import { lireDiagramme } from './antenne.js';
-import { SCHEMAS, couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from './parametres.js';
-
-// Les sites existants n'entrent que dans l'exploitation, pas dans l'investissement.
-export function couts(sites, populationCouverte, c) {
-  const neufs = sites.filter((s) => !s.existant).length;
-  const couche2 = sites.filter((s) => s.couche2).length;
-  const capex = neufs * c.capexSite + couche2 * c.capexCouche2;
-  const opex = sites.length * c.opexAnnuel * c.annees;
-  const total = capex + opex;
-  return { neufs, couche2, capex, opex, total, parHabitant: populationCouverte ? (total * 1e6) / populationCouverte : 0 };
-}
+import { SCHEMAS, couche2ParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from './parametres.js';
 
 export function versCsv(t, sites) {
   const lignes = ['site;secteur;latitude;longitude;hauteur_m;azimut_deg;tilt_deg;pci'];
@@ -93,7 +83,7 @@ export function lireProjet(texte) {
   if (p?.format !== 'jokko-ran' || !Array.isArray(p.sites)) throw new Error("Ce fichier n'est pas un projet Jokko RAN.");
   const valide = p.sites.length <= 5000 && p.sites.every((s) => [s?.x, s?.y, s?.hauteur].every(Number.isFinite)
     && Array.isArray(s.secteurs) && s.secteurs.length <= 12 && s.secteurs.every((c) => Number.isFinite(c?.azimut) && Number.isFinite(c?.tilt)));
-  if (!valide || !p.radio || !p.trafic || !p.couts) throw new Error('Le projet est incomplet ou abîmé.');
+  if (!valide || !p.radio || !p.trafic) throw new Error('Le projet est incomplet ou abîmé.');
   const sites = p.sites.map((s, i) => ({
     id: Number.isInteger(s.id) ? s.id : i + 1, ...(s.nom ? { nom: court(s.nom, 40) } : {}),
     x: s.x, y: s.y, hauteur: s.hauteur, existant: s.existant === true, enPanne: s.enPanne === true, couche2: s.couche2 === true,
@@ -106,13 +96,14 @@ export function lireProjet(texte) {
     radio: { ...nombres(p.radio, radioParDefaut()), ...(Object.hasOwn(MODELES, p.radio.modele) ? { modele: p.radio.modele } : {}),
       ...(Object.hasOwn(SCHEMAS, p.radio.schema) ? { schema: p.radio.schema } : {}), diagramme: lireDiagramme(p.radio.diagramme), correction },
     trafic: { ...nombres(p.trafic, traficParDefaut()), facteurs },
-    couts: nombres(p.couts, coutsParDefaut()), couche2: nombres(p.couche2, couche2ParDefaut()), energie: nombres(p.energie, energieParDefaut()),
+    couche2: nombres(p.couche2, couche2ParDefaut()), energie: nombres(p.energie, energieParDefaut()),
     ...nombres(p, { cible: 0, kMin: 0 }), surfaceAussi: p.surfaceAussi !== false,
     zones: p.zones ? lireZones(JSON.stringify({ features: p.zones.map((z) => ({
-      properties: { nom: z.nom, population: z.population }, geometry: { type: 'MultiPolygon', coordinates: z.polygones.map((q) => [q]) } })) })) : null,
+      properties: { nom: z.nom, population: z.population }, geometry: { type: 'MultiPolygon', coordinates: z.polygones.map((q) => [q]) } })) }), { sansPopulation: true }) : null,
+    nomZone: p.nomZone ? court(p.nomZone) : null,
     mailles: Array.isArray(p.mailles) && p.mailles.length <= 20000 && p.mailles.every((v) => v >= 0 && v < 1e7) ? p.mailles.map(Number) : null,
     sources: { population: court(p.sources?.population, 80) },
     scenarios: (Array.isArray(p.scenarios) ? p.scenarios : []).slice(0, 50)
-      .map((c) => ({ nom: court(c.nom), ...nombres(c, { sites: 0, population: 0, median: 0, saturees: 0, cout: 0 }) })),
+      .map((c) => ({ nom: court(c.nom), ...nombres(c, { sites: 0, population: 0, median: 0, bord: 0, energie: 0, saturees: 0 }) })),
   };
 }

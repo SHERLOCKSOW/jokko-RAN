@@ -66,9 +66,25 @@ th:first-child, td:first-child { white-space: normal; text-align: left; padding-
 .fiche h3 { margin-top: 12px; }
 .lien { border: 0; background: none; padding: 0; color: var(--bleu); font-weight: 500; text-decoration: underline; cursor: pointer; text-align: left; }
 .serre { margin: 4px 0; gap: 6px; }
+.compact { gap: 8px; margin: 10px 0; }
+.compact .action { padding: 8px 12px; }
 .petit { padding: 6px 12px; }
 .petit[aria-pressed=true] { background: var(--bleu); color: #fff; }
 .defile { overflow-x: auto; }
+.haut { max-height: 330px; overflow-y: auto; }
+.haut th { position: sticky; top: 0; background: #fff; }
+.habitants { width: 112px; padding: 4px 6px; text-align: right; border: 1px solid #8795a9; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.recherche { display: flex; gap: 8px; margin: 6px 0; }
+.recherche input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #8795a9; border-radius: 3px; }
+.recherche .action { padding: 8px 14px; }
+.champ.large input { text-align: left; }
+.liste { list-style: none; margin: 8px 0 14px; padding: 0; }
+.liste li { padding: 6px 0; border-top: 1px solid var(--trait); }
+.candidats li { padding: 0; }
+.candidats button { display: flex; flex-direction: column; width: 100%; padding: 10px 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+.candidats button:hover, .candidats button:focus-visible { background: #fff7dd; }
+.candidats span { color: var(--encre-2); font-size: 14px; }
+#carte.viser, #carte.viser .leaflet-interactive { cursor: crosshair; }
 .alerte { border-left: 5px solid var(--jaune); background: #fff7dd; padding: 10px 12px; margin: 12px 0; color: var(--encre) !important; }
 .erreur { border-left-color: var(--rouge); background: #fdf0ed; }
 svg.graphe { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; }

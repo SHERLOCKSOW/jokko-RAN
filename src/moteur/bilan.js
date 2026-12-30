@@ -1,5 +1,5 @@
 // Bilan de liaison LTE et dimensionnement couverture + capacité.
-import { affaiblissement } from './propagation.js';
+import { affaiblissement, MODELES } from './propagation.js';
 
 export const RB_PAR_BANDE = { 1.4: 6, 3: 15, 5: 25, 10: 50, 15: 75, 20: 100 };
 export const dB = (x) => 10 * Math.log10(x);
@@ -94,12 +94,12 @@ export function margeMontant(rsrp, radio) {
 }
 
 // Rayon maximal tel que l'affaiblissement reste sous le MAPL.
-export function rayonCellule(radio, mapl) {
+export function rayonCellule(radio, mapl, milieu = 1) {
   let a = 10, b = 50000;
-  if (affaiblissement(radio, a, radio.hauteurSite) > mapl) return 0;
+  if (affaiblissement(radio, a, radio.hauteurSite, milieu) > mapl) return 0;
   for (let i = 0; i < 60; i++) {
     const m = Math.sqrt(a * b);
-    if (affaiblissement(radio, m, radio.hauteurSite) < mapl) a = m; else b = m;
+    if (affaiblissement(radio, m, radio.hauteurSite, milieu) < mapl) a = m; else b = m;
   }
   return a;
 }
@@ -135,12 +135,23 @@ export function demandeParMaille(territoire, trafic, { evenement = null, croissa
   return d;
 }
 
+// Part de la surface de chaque zone classée en ville.
+export function partUrbaine(t) {
+  const n = t.zones.map(() => 0), u = t.zones.map(() => 0);
+  t.zone.forEach((z, p) => { n[z]++; u[z] += t.milieu[p]; });
+  return n.map((v, i) => (v ? u[i] / v : 1));
+}
+
 export function dimensionner(territoire, radio, trafic) {
   const dl = bilanDescendant(radio);
   const ul = bilanMontant(radio);
   const mapl = Math.min(dl.mapl, ul.mapl);
   const rayon = rayonCellule(radio, mapl);
-  const surfaceSite = (9 / 8) * Math.sqrt(3) * (rayon / 1000) ** 2; // site trisectorisé
+  const surfaceDe = (r) => (9 / 8) * Math.sqrt(3) * (r / 1000) ** 2; // site trisectorisé
+  const surfaceSite = surfaceDe(rayon);
+  // Avec un modèle mixte, la campagne d'une zone demande moins de sites que sa partie bâtie.
+  const rayonRural = MODELES[radio.modele].rural ? rayonCellule(radio, mapl, 0) : null;
+  const ville = partUrbaine(territoire);
   const debitCellule = trafic.efficaciteMoyenne * radio.largeurBande * PART_UTILE_DL;
   const capaciteSite = 3 * debitCellule * (trafic.chargeCible / 100);
 
@@ -148,7 +159,7 @@ export function dimensionner(territoire, radio, trafic) {
   const zones = territoire.zones.map((z, i) => {
     const demande = traficHeureChargee(z.population, trafic);
     demande.mbps *= poids[i];
-    const couverture = Math.ceil(z.surfaceKm2 / surfaceSite);
+    const couverture = Math.ceil(rayonRural ? z.surfaceKm2 * (ville[i] / surfaceSite + (1 - ville[i]) / surfaceDe(rayonRural)) : z.surfaceKm2 / surfaceSite);
     const capacite = Math.ceil(demande.mbps / capaciteSite);
     return {
       nom: z.nom, surfaceKm2: z.surfaceKm2, population: z.population, ...demande,
@@ -158,7 +169,7 @@ export function dimensionner(territoire, radio, trafic) {
   });
   return {
     dl, ul, mapl, limitant: dl.mapl <= ul.mapl ? 'descendant' : 'montant',
-    rayon, surfaceSite, debitCellule, capaciteSite, zones,
+    rayon, rayonRural, surfaceSite, debitCellule, capaciteSite, zones,
     sites: zones.reduce((s, z) => s + z.sites, 0),
     sitesCouverture: zones.reduce((s, z) => s + z.couverture, 0),
     sitesCapacite: zones.reduce((s, z) => s + z.capacite, 0),

@@ -1,6 +1,6 @@
 // État de l'application et fonctions d'affichage partagées par les panneaux.
 import { creerDakar } from '../../donnees/territoire-dakar.js';
-import { couche2ParDefaut, coutsParDefaut, energieParDefaut, evenementParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
+import { couche2ParDefaut, energieParDefaut, evenementParDefaut, radioParDefaut, traficParDefaut } from '../moteur/parametres.js';
 import { demandeParMaille, efficacite, lienDescendant, PART_UTILE_DL, seuilPlanification } from '../moteur/bilan.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -17,8 +17,11 @@ export const reseauVide = () => ({
 
 export const etat = {
   t: creerDakar(), zonesPerso: null, reliefSource: 'ANAT, 1/200 000',
+  populationSource: 'ANSD, recensement 2023', nomZone: null, mailles: null,
+  // Choix d'une zone : liste, recherche, clic sur la carte ou tracé.
+  choixZone: { region: '', departement: '', arrondissement: '' }, trouves: [], candidats: [], modeZone: null, trace: [], recherche: '', fondsPerso: [], superposees: 0,
   etape: 'zone', couche: 'rsrp', opacite: 70,
-  radio: radioParDefaut(), trafic: traficParDefaut(), couts: coutsParDefaut(), couche2: couche2ParDefaut(),
+  radio: radioParDefaut(), trafic: traficParDefaut(), couche2: couche2ParDefaut(),
   energie: energieParDefaut(), foule: evenementParDefaut(), evenement: null, modeEvenement: false,
   simu: { tirages: 30, debitUsager: 2 }, porteuse: null,
   cible: 95, kMin: 0, completer: true, surfaceAussi: true, reseau: '',

@@ -13,7 +13,7 @@ import { simuler } from '../src/moteur/simulation.js';
 import { importerSites } from '../src/moteur/import.js';
 import { altitude, perteLame, perteRelief } from '../src/moteur/relief.js';
 import { ajouterCapacite, densifier, distanceSecurite, projeter, predireReseau, sitesCritiques } from '../src/moteur/reseau.js';
-import { couche2ParDefaut, coutsParDefaut, earfcn, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { couche2ParDefaut, earfcn, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { consommation, planifierLiaisons, siteCentral } from '../src/moteur/infra.js';
 import { bilanMontant, demandeParMaille, efficacite, margeMontant, LIEN_DL, seuilPlanification } from '../src/moteur/bilan.js';
 import { affaiblissement } from '../src/moteur/propagation.js';
@@ -143,7 +143,7 @@ test('relevé : séparateur français accepté, lignes aberrantes rejetées, col
 
 test('exports : une ligne par secteur en CSV et relecture du projet', () => {
   assert.equal(versCsv(t, place.sites).trim().split('\n').length, 1 + 3 * place.sites.length);
-  const projet = versProjet(place.sites, { radio, trafic: traficParDefaut(), couts: coutsParDefaut() });
+  const projet = versProjet(place.sites, { radio, trafic: traficParDefaut() });
   assert.deepEqual(lireProjet(JSON.stringify(projet)).sites, JSON.parse(JSON.stringify(place.sites)));
   assert.throws(() => lireProjet('{"a":1}'), /Jokko/);
 });
@@ -284,7 +284,7 @@ test('PCI : ceux des sites en service sont conservés et évités par les autres
 
 test('projet : les champs inconnus ou piégés sont écartés', () => {
   const p = lireProjet(JSON.stringify({
-    format: 'jokko-ran', radio: { frequence: '"><img>', puissance: 43, modele: '__proto__' }, trafic: { facteurs: [2, 'x'] }, couts: {},
+    format: 'jokko-ran', radio: { frequence: '"><img>', puissance: 43, modele: '__proto__' }, trafic: { facteurs: [2, 'x'] },
     sites: [{ id: '<img src=x>', x: 0, y: 0, hauteur: 30, intrus: 1, secteurs: [{ azimut: 0, tilt: 0, pci: '<b>' }] }], scenarios: [{ nom: 'a', sites: '<b>' }],
   }));
   assert.equal(p.sites[0].id, 1);
@@ -324,8 +324,8 @@ test('trafic : déplacer la demande entre zones ne change pas le total, un évé
 test('énergie : six émetteurs consomment 780 W à vide et 1344 W à pleine charge', () => {
   const site = place.sites[0];
   const pred = (charge) => ({ cellules: site.secteurs.map(() => ({ site })), charge: [charge, charge, charge], haute: null });
-  proche(consommation([site], pred(0), traficParDefaut(), { autonomie: 4, tarif: 1 }).puissanceMoyenne, 780, 1e-6);
-  const plein = consommation([site], pred(3), traficParDefaut(), { autonomie: 4, tarif: 1 });
+  proche(consommation([site], pred(0), traficParDefaut(), { autonomie: 4 }).puissanceMoyenne, 780, 1e-6);
+  const plein = consommation([site], pred(3), traficParDefaut(), { autonomie: 4 });
   proche(plein.puissanceMoyenne, 1344, 1e-6);
   proche(plein.batterieMax, (1.344 * 4) / 0.8, 1e-6);
 });

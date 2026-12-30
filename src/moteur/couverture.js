@@ -46,7 +46,7 @@ export function geometrieSite(t, site, radio, portee = Infinity) {
     const d = Math.hypot(dx, dy);
     if (d > portee) { perte[p] = 400; continue; }
     const hb = t.z[p] + radio.hauteurMobile;
-    perte[p] = affaiblissement(radio, d, site.hauteur)
+    perte[p] = affaiblissement(radio, d, site.hauteur, t.milieu[p])
       + perteRelief(t.relief, site.x, site.y, ha, t.x[p], t.y[p], hb, d, radio.frequence);
     azimut[p] = (Math.atan2(dx, dy) * DEG + 360) % 360;
     elevation[p] = Math.atan2(ha - hb, Math.max(d, 1)) * DEG;
@@ -174,6 +174,19 @@ export function predire(t, sites, radio, { demande = null, charge0 = 0.7, seuil 
   // Une cellule est saturée dès que l'une de ses sous-bandes l'est.
   const charge = cellules.map((_, c) => Math.max(...sousBandes.map((b) => b.charge[c])));
   return { cellules, rsrp, serveur, sinr, debit, proba, charge, iterations, rxMw, seuil, lien, sousBandes, auBord };
+}
+
+// Résultats zone par zone, pour suivre une obligation de couverture par commune ou département.
+export function indicateursParZone(t, pred, seuil) {
+  const z = t.zones.map(({ nom }) => ({ nom, population: 0, couverts: 0, mailles: 0, surface: 0, debit: 0, sites: 0 }));
+  for (let p = 0; p < t.n; p++) {
+    const e = z[t.zone[p]], ok = pred.rsrp[p] >= seuil ? 1 : 0;
+    e.population += t.pop[p]; e.couverts += ok * t.pop[p]; e.mailles++; e.surface += ok; e.debit += t.pop[p] * pred.debit[p];
+  }
+  return z.map((e) => ({
+    nom: e.nom, habitants: e.population, population: e.population ? e.couverts / e.population : 0,
+    surface: e.mailles ? e.surface / e.mailles : 0, debitMoyen: e.population ? e.debit / e.population : 0,
+  }));
 }
 
 export function indicateurs(t, pred, seuil) {

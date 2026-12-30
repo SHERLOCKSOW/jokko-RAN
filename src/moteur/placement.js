@@ -10,13 +10,14 @@
 // Étape 2 : recherche locale sur azimuts et tilts pour améliorer le SINR.
 import { creerSite, geometrieSite, listerCellules, rsrpSecteur } from './couverture.js';
 import { reseauHexagonal } from './geo.js';
+import { MODELES } from './propagation.js';
 import { bruitDbm, lienDescendant, lin, pireParRe, rayonCellule } from './bilan.js';
 
 // Pour chaque candidat, liste des pixels qu'il couvrirait au seuil donné.
 export function couvertureCandidats(t, points, radio, seuil) {
   const pire = pireParRe(radio);
   // Au-delà de cette distance, même dans l'axe, le signal est sous le seuil.
-  const portee = rayonCellule(radio, pire - seuil) + 1;
+  const portee = Math.max(rayonCellule(radio, pire - seuil), MODELES[radio.modele].rural ? rayonCellule(radio, pire - seuil, 0) : 0) + 1;
   const tampon = new Float32Array(t.n);
   return points.map(([x, y], i) => {
     const site = creerSite(i, x, y, radio);
@@ -129,7 +130,7 @@ export function placerSites(t, radio, seuil, {
 
 // Référence de comparaison : motif hexagonal régulier d'au plus `k` sites.
 export function placementRegulier(t, radio, k) {
-  let a = 150, b = 6000;
+  let a = 150, b = 100000;
   for (let i = 0; i < 40; i++) {
     const m = (a + b) / 2;
     if (reseauHexagonal(t, m).length > k) a = m; else b = m;

@@ -57,9 +57,7 @@ export async function chargerRelief([lonMin, latMin, lonMax, latMax]) {
 // Pylônes et mâts cartographiés dans OpenStreetMap, par l'API Overpass.
 export async function chargerPylones([lonMin, latMin, lonMax, latMax]) {
   const requete = `[out:json][timeout:25];nwr["man_made"~"^(mast|tower|communications_tower)$"](${latMin},${lonMin},${latMax},${lonMax});out center tags;`;
-  const r = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST', body: new URLSearchParams({ data: requete }), signal: AbortSignal.timeout(30000),
-  });
+  const r = await demander('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: requete }) }, 30000);
   if (!r.ok) throw new Error(`réponse ${r.status}`);
   const { elements } = await r.json();
   return elements.filter((e) => {
@@ -69,8 +67,15 @@ export async function chargerPylones([lonMin, latMin, lonMax, latMax]) {
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
 }
 
+// Le navigateur donne ses erreurs de réseau en anglais : on les traduit.
+async function demander(url, options = {}, delai = 20000) {
+  try { return await fetch(url, { ...options, signal: AbortSignal.timeout(delai) }); } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'délai dépassé' : 'pas de connexion ou service indisponible');
+  }
+}
+
 async function lireJson(url, delai = 20000) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(delai) });
+  const r = await demander(url, {}, delai);
   if (!r.ok) throw new Error(`réponse ${r.status}`);
   return r.json();
 }
@@ -98,7 +103,7 @@ export async function chargerPopulation([lonMin, latMin, lonMax, latMax], { prog
       bbox: [ouest, nord - h * PAS_POP, ouest + w * PAS_POP, nord].map((v) => v.toFixed(9)).join(','), bboxSR: 4326, imageSR: 4326,
       size: `${w},${h}`, format: 'bsq', pixelType: 'F32', time: 1577836800000, interpolation: 'RSP_NearestNeighbor', f: 'image',
     });
-    const r = await fetch(`${WORLDPOP}?${q}`, { signal: AbortSignal.timeout(60000) });
+    const r = await demander(`${WORLDPOP}?${q}`, {}, 60000);
     if (!r.ok) throw new Error(`réponse ${r.status}`);
     const octets = await r.arrayBuffer();
     if (octets.byteLength < 4 * w * h) throw new Error('réponse incomplète du service WorldPop');

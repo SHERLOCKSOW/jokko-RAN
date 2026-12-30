@@ -4,14 +4,13 @@ import { creerDakar } from '../donnees/territoire-dakar.js';
 import { reseauHexagonal } from '../src/moteur/geo.js';
 import { demandeParMaille, dimensionner, seuilPlanification, traficHeureChargee } from '../src/moteur/bilan.js';
 import { consommation, planifierLiaisons, siteCentral, traficParSite } from '../src/moteur/infra.js';
-import { couche2ParDefaut, coutsParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { couche2ParDefaut, energieParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { indicateurs, predire } from '../src/moteur/couverture.js';
 import { couvertureCandidats, placementRegulier, placerSites, reglerAntennes } from '../src/moteur/placement.js';
 import { ajouterCapacite, compterSaturees, densifier, predireReseau, projeter, sitesCritiques } from '../src/moteur/reseau.js';
 import { planifierPrach, rayonsServis } from '../src/moteur/prach.js';
 import { simuler } from '../src/moteur/simulation.js';
 import { evaluerPci, grapheVoisinage, pciSequentiel, planifierPci } from '../src/moteur/pci.js';
-import { couts } from '../src/moteur/export.js';
 
 const t = creerDakar();
 const trafic = traficParDefaut();
@@ -70,8 +69,7 @@ const seuil = seuilPlanification(radio);
 {
   const etape = (nom, sites) => {
     const m = mesurer(t, sites, radio, seuil);
-    const c = couts(sites, m.population * t.populationTotale, coutsParDefaut());
-    const e = { nom, sites: sites.length, couche2: c.couche2, ...m, coutMds: c.total / 1000, parHabitant: c.parHabitant, secours: sitesCritiques(t, sites, radio, seuil).secours };
+    const e = { nom, sites: sites.length, couche2: sites.filter((x) => x.couche2).length, ...m, secours: sitesCritiques(t, sites, radio, seuil).secours };
     console.log(JSON.stringify(e));
     return e;
   };

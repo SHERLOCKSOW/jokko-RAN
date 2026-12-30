@@ -78,7 +78,7 @@ export function creerTerritoire(zones, pas = 100, habite = null) {
   zonesXY.forEach((_, i) => { if (!total[i]) zone.forEach((z, p) => { if (z === i) { poids[p] = 1; total[i]++; } }); });
   const pop = Float64Array.from(zone, (z, p) => (zonesXY[z].population * poids[p]) / total[z]);
 
-  return {
+  const t = {
     projection, pas, colonnes, lignes, x0, y0, zones: zonesXY,
     n: xs.length,
     relief: null, z: new Float32Array(xs.length), version: 0,
@@ -88,6 +88,32 @@ export function creerTerritoire(zones, pas = 100, habite = null) {
     populationTotale: zonesXY.reduce((s, z) => s + z.population, 0),
     surfaceKm2: zonesXY.reduce((s, z) => s + z.surfaceKm2, 0),
   };
+  classerMilieu(t);
+  return t;
+}
+
+// Densité à partir de laquelle un lieu compte comme urbain : seuil des zones urbaines du
+// « degré d'urbanisation » des Nations unies, qui se lit sur des carrés de 1 km².
+export const DENSITE_URBAINE = 300;
+
+// Classe chaque maille en ville (1) ou campagne (0) selon la densité moyenne dans un carré
+// d'environ 1 km de côté, pour ne pas dépendre de la taille des mailles.
+export function classerMilieu(t) {
+  const { colonnes: C, lignes: L } = t;
+  const cumul = new Float64Array((C + 1) * (L + 1)), brut = new Float64Array(C * L);
+  t.cellule.forEach((c, p) => { brut[c] = t.pop[p]; });
+  for (let l = 0; l < L; l++) for (let c = 0, s = 0; c < C; c++) {
+    s += brut[l * C + c];
+    cumul[(l + 1) * (C + 1) + c + 1] = cumul[l * (C + 1) + c + 1] + s;
+  }
+  const r = Math.max(0, Math.round((1000 / t.pas - 1) / 2)), km2 = (t.pas / 1000) ** 2;
+  t.milieu = Uint8Array.from(t.cellule, (i) => {
+    const c = i % C, l = (i - c) / C;
+    const c0 = Math.max(0, c - r), c1 = Math.min(C, c + r + 1), l0 = Math.max(0, l - r), l1 = Math.min(L, l + r + 1);
+    const s = cumul[l1 * (C + 1) + c1] - cumul[l0 * (C + 1) + c1] - cumul[l1 * (C + 1) + c0] + cumul[l0 * (C + 1) + c0];
+    return s / ((c1 - c0) * (l1 - l0) * km2) >= DENSITE_URBAINE ? 1 : 0;
+  });
+  t.version = (t.version ?? 0) + 1;
 }
 
 export const estDansTerritoire = (t, x, y) =>
@@ -109,11 +135,27 @@ export function reseauHexagonal(t, isd, decalage = [0.5, 0.5]) {
   return pts;
 }
 
+// Repères d'un KML (Google Earth) : polygones, lignes et points, rendus en GeoJSON.
+export function lireKml(texte) {
+  const suite = (s) => s.trim().split(/\s+/).map((q) => q.split(',').slice(0, 2).map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
+  const features = [];
+  for (const [bloc] of texte.matchAll(/<Placemark[\s\S]*?<\/Placemark>/g)) {
+    const nom = (bloc.match(/<name>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/name>/)?.[1] ?? '').trim();
+    const ajouter = (type, coordinates) => { if (coordinates.length) features.push({ type: 'Feature', properties: nom ? { nom } : {}, geometry: { type, coordinates } }); };
+    const coords = (s) => suite(s.match(/<coordinates>([\s\S]*?)<\/coordinates>/)?.[1] ?? '');
+    ajouter('MultiPolygon', [...bloc.matchAll(/<outerBoundaryIs>[\s\S]*?<\/outerBoundaryIs>/g)].map((m) => [coords(m[0])]).filter((q) => q[0].length > 2));
+    ajouter('MultiLineString', [...bloc.matchAll(/<LineString[\s\S]*?<\/LineString>/g)].map((m) => coords(m[0])).filter((q) => q.length > 1));
+    for (const m of bloc.matchAll(/<Point[\s\S]*?<\/Point>/g)) ajouter('Point', coords(m[0])[0] ?? []);
+  }
+  return { type: 'FeatureCollection', features };
+}
+
 // Lit un GeoJSON de polygones dont chaque entité porte `nom` et `population`.
 // Avec `sansPopulation`, une zone peut arriver sans population : elle sera cherchée en ligne.
 export function lireZones(texte, { sansPopulation = false } = {}) {
   let g;
-  try { g = JSON.parse(texte); } catch { throw new Error("Ce fichier n'est pas un GeoJSON lisible."); }
+  if (/<kml[\s>]/i.test(texte.slice(0, 2000))) g = lireKml(texte);
+  else try { g = JSON.parse(texte); } catch { throw new Error("Ce fichier n'est ni un GeoJSON ni un KML lisible."); }
   const entites = g.features ?? (g.type === 'Feature' ? [g] : []);
   const zones = entites.filter((f) => /Polygon$/.test(f.geometry?.type ?? '')).map((f, i) => {
     const p = f.properties ?? {};

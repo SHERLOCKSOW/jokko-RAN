@@ -22,7 +22,7 @@ document.body.insertAdjacentHTML('beforeend', '<pre id="controles"></pre>');
 document.getElementById('controles').textContent = controles.join('\n');
 
 const resultat = {};
-for (const [i, [nom, dep, polygones]] of arrondissements.entries()) {
+for (const [i, [nom, dep, , polygones]] of arrondissements.entries()) {
   etat.textContent = `${i + 1} sur ${arrondissements.length} : ${nom}`;
   const zones = [{ nom, population: 0, polygones }];
   const pts = polygones.flat(), lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]);

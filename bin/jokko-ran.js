@@ -7,10 +7,12 @@ import { parseArgs } from 'node:util';
 import { creerDakar } from '../donnees/territoire-dakar.js';
 import { demandeParMaille, seuilPlanification } from '../src/moteur/bilan.js';
 import { indicateurs } from '../src/moteur/couverture.js';
-import { couts, versAtoll, versCsv, versGeoJson, versGrille, versKml, versProjet, versVoisines } from '../src/moteur/export.js';
+import { versAtoll, versCsv, versGeoJson, versGrille, versKml, versProjet, versVoisines } from '../src/moteur/export.js';
 import { creerTerritoire, lireZones, pasConseille } from '../src/moteur/geo.js';
 import { importerSites } from '../src/moteur/import.js';
-import { couche2ParDefaut, coutsParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
+import { departements } from '../donnees/senegal.js';
+import { zonesSenegal } from '../src/moteur/senegal.js';
+import { PROFILS, profilConseille, couche2ParDefaut, radioParDefaut, traficParDefaut } from '../src/moteur/parametres.js';
 import { evaluerPci, grapheVoisinage, planifierPci } from '../src/moteur/pci.js';
 import { placerSites, reglerAntennes } from '../src/moteur/placement.js';
 import { ajouterCapacite, compterSaturees, densifier, predireReseau } from '../src/moteur/reseau.js';
@@ -19,6 +21,8 @@ import { simuler } from '../src/moteur/simulation.js';
 const AIDE = `Usage : jokko-ran [options]
 
   --zone FICHIER       GeoJSON de la zone (nom et population par polygone) ; Dakar par défaut
+  --departement NOM    un département du Sénégal, « Thiès » par exemple
+  --profil NOM         dense, moyen ou rural (selon la densité hors de Dakar)
   --sites FICHIER      réseau en service à conserver (CSV ou OpenCelliD)
   --bande MHz          800, 1800 ou 2600 (800)
   --largeur MHz        largeur de bande (10)
@@ -32,7 +36,7 @@ const AIDE = `Usage : jokko-ran [options]
 let options;
 try {
   ({ values: options } = parseArgs({ options: {
-    zone: { type: 'string' }, sites: { type: 'string' }, bande: { type: 'string', default: '800' }, largeur: { type: 'string', default: '10' },
+    zone: { type: 'string' }, departement: { type: 'string' }, profil: { type: 'string' }, sites: { type: 'string' }, bande: { type: 'string', default: '800' }, largeur: { type: 'string', default: '10' },
     cible: { type: 'string', default: '95' }, part: { type: 'string', default: '23.5' }, capacite: { type: 'boolean', default: false },
     simulation: { type: 'string' }, sortie: { type: 'string', default: 'resultats-jokko' }, aide: { type: 'boolean', default: false },
   } }));
@@ -49,15 +53,20 @@ try {
   const frequence = nombre('bande', 800, 2600);
   if (![800, 1800, 2600].includes(frequence)) throw new Error('--bande doit valoir 800, 1800 ou 2600.');
   if (options.capacite && frequence !== 800) throw new Error('--capacite ajoute la bande de 1800 MHz à un réseau de 800 MHz.');
-  const zones = options.zone ? lireZones(readFileSync(options.zone, 'utf8')) : null;
+  const region = options.departement && departements[options.departement]?.[0];
+  if (options.departement && !region) throw new Error(`Département inconnu. Choix possibles : ${Object.keys(departements).join(', ')}.`);
+  if (options.profil && !Object.hasOwn(PROFILS, options.profil)) throw new Error('--profil doit valoir dense, moyen ou rural.');
+  const zones = options.zone ? lireZones(readFileSync(options.zone, 'utf8'))
+    : region && options.departement !== 'Dakar' ? zonesSenegal({ region, departement: options.departement }) : null;
   const t = zones ? creerTerritoire(zones, pasConseille(zones)) : creerDakar();
-  const radio = { ...radioParDefaut(), frequence, largeurBande: nombre('largeur', 1.4, 20) };
+  const profil = options.profil ?? (zones ? profilConseille(t) : 'dense');
+  const radio = { ...radioParDefaut(), ...PROFILS[profil].radio, frequence, largeurBande: nombre('largeur', 1.4, 20) };
   const trafic = { ...traficParDefaut(), partMarche: nombre('part', 0.1, 100) };
   const couche2 = couche2ParDefaut(), seuil = seuilPlanification(radio), demande = demandeParMaille(t, trafic);
   const existants = options.sites ? importerSites(readFileSync(options.sites, 'utf8'), t, radio).sites : [];
 
-  console.log(`Zone de ${t.surfaceKm2.toFixed(0)} km², ${t.populationTotale} habitants, ${t.n} mailles.`);
-  let { sites } = placerSites(t, radio, seuil, { cible: nombre('cible', 10, 99.5) / 100, partSurface: 0.25, existants });
+  console.log(`Zone de ${t.surfaceKm2.toFixed(0)} km², ${t.populationTotale} habitants, ${t.n} mailles, hypothèses « ${PROFILS[profil].nom} ».`);
+  let { sites } = placerSites(t, radio, seuil, { cible: nombre('cible', 10, 99.5) / 100, partSurface: profil === 'dense' ? 0.25 : 0, existants });
   console.log(`Placement : ${sites.length} sites, dont ${existants.length} en service.`);
   await reglerAntennes(t, sites, radio, seuil, { verrouiller: (s) => s.existant });
   let pred = predireReseau(t, sites, radio, couche2, demande);
@@ -73,7 +82,7 @@ try {
   const i = indicateurs(t, pred, seuil);
   const resume = {
     sites: sites.length, populationCouverte: i.population, surfaceCouverte: i.surface, debitMedian: i.debitMedian, debitBord: i.debitBord,
-    cellulesSaturees: compterSaturees(pred), pci: evaluerPci(g, plan.pci), couts: couts(sites, i.population * t.populationTotale, coutsParDefaut()),
+    cellulesSaturees: compterSaturees(pred), pci: evaluerPci(g, plan.pci),
   };
   if (options.simulation) resume.simulation = await simuler(t, pred, radio, demande, { tirages: nombre('simulation', 2, 1000) });
 
@@ -89,7 +98,7 @@ try {
   ecrire('rsrp.asc', versGrille(t, pred.rsrp));
   ecrire('sinr.asc', versGrille(t, pred.sinr));
   ecrire('resume.json', JSON.stringify(resume, null, 1));
-  ecrire('projet.json', JSON.stringify(versProjet(sites, { radio, trafic, couts: coutsParDefaut(), couche2, zones })));
+  ecrire('projet.json', JSON.stringify(versProjet(sites, { radio, trafic, couche2, zones })));
   console.log(`Population couverte : ${(100 * i.population).toFixed(1)} %. Cellules saturées : ${resume.cellulesSaturees}.`);
   if (resume.simulation) console.log(`Usagers servis : ${(100 * resume.simulation.parts.servi.moyenne).toFixed(1)} %.`);
   console.log(`Résultats dans ${options.sortie}/`);

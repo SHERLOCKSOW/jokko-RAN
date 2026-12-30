@@ -41,14 +41,15 @@ function moindresCarres(xs, ys) {
 
 const rmse = (e) => Math.sqrt(e.reduce((s, x) => s + x * x, 0) / e.length);
 
-export function calibrer(points, radio) {
+// `milieuDe` donne le milieu (1 ville, 0 campagne) d'un point, pour un modèle mixte.
+export function calibrer(points, radio, milieuDe = () => 1) {
   if (points.length < 20) throw new Error(`Il faut au moins 20 mesures valides, le fichier en contient ${points.length}.`);
   const neutre = { ...radio, correction: { a: 0, b: 0 } };
   const pire = pireParRe(radio);
   const obs = points.map((p) => {
     const [dx, dy] = creerProjection(p.site_lon, p.site_lat).versXY(p.lon, p.lat);
     const d = Math.max(Math.hypot(dx, dy), 10);
-    return { d, x: Math.log10(d / 100), mesure: p.rsrp, prevu: pire - affaiblissement(neutre, d, radio.hauteurSite) };
+    return { d, x: Math.log10(d / 100), mesure: p.rsrp, prevu: pire - affaiblissement(neutre, d, radio.hauteurSite, milieuDe(p.lon, p.lat)) };
   });
   // Un point sur quatre sert au contrôle.
   const appris = obs.filter((_, i) => i % 4 !== 3);

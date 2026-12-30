@@ -72,13 +72,16 @@ export function rmaMoyen(d, f, hb, hm) {
 export const MODELES = {
   uma: { nom: '3GPP UMa (TR 38.901)', fMin: 500, fMax: 6000, dMin: 10, dMax: 5000, calcul: umaMoyen },
   rma: { nom: '3GPP RMa (TR 38.901), rural', fMin: 500, fMax: 7000, dMin: 10, dMax: 5000, calcul: rmaMoyen },
+  mixte: { nom: 'Mixte : UMa en ville, RMa en campagne', fMin: 500, fMax: 6000, dMin: 10, dMax: 5000, calcul: umaMoyen, rural: rmaMoyen },
   hata: { nom: 'Okumura-Hata', fMin: 150, fMax: 1500, dMin: 1000, dMax: 20000, calcul: okumuraHata },
   cost231: { nom: 'COST 231-Hata', fMin: 1500, fMax: 2000, dMin: 1000, dMax: 20000, calcul: cost231Hata },
 };
 
 // `correction` vient de la calibration sur mesures : L' = L + a + b.log10(d / 100 m).
-export function affaiblissement(radio, d, hb) {
-  const L = MODELES[radio.modele].calcul(d, radio.frequence, hb, radio.hauteurMobile);
+// `milieu` : 1 en ville, 0 en campagne. Il ne compte que pour un modèle mixte.
+export function affaiblissement(radio, d, hb, milieu = 1) {
+  const m = MODELES[radio.modele];
+  const L = (milieu || !m.rural ? m.calcul : m.rural)(d, radio.frequence, hb, radio.hauteurMobile);
   const { a = 0, b = 0 } = radio.correction ?? {};
   return L + a + b * log10(Math.max(d, 10) / 100);
 }
@@ -89,6 +92,9 @@ export function controleDomaine(radio, rayon) {
   const alertes = [];
   if (radio.frequence < m.fMin || radio.frequence > m.fMax) {
     alertes.push(`${m.nom} est défini de ${m.fMin} à ${m.fMax} MHz, pas à ${radio.frequence} MHz.`);
+  }
+  if (rayon > m.dMax) {
+    alertes.push(`${m.nom} est établi jusqu'à ${m.dMax / 1000} km ; ici le rayon vaut ${(rayon / 1000).toFixed(1)} km. Au-delà, le résultat est une extrapolation.`);
   }
   if (rayon < m.dMin) {
     alertes.push(`${m.nom} est établi pour des distances supérieures à ${m.dMin / 1000} km ; ici le rayon vaut ${(rayon / 1000).toFixed(2)} km.`);

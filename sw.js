@@ -1,10 +1,10 @@
 // Application disponible sans connexion : le réseau d'abord, la copie locale en secours.
 // Seuls les fichiers du site sont gardés, pas les tuiles des fonds de carte.
-const COPIE = 'jokko-ran-3';
+const COPIE = 'jokko-ran-4';
 const FICHIERS = ['./', 'index.html', 'manifest.webmanifest', 'vendor/leaflet.css', 'vendor/leaflet.js',
   ...['app', 'carte', 'enligne', 'etat', 'graphiques', 'panneaux'].map((f) => `src/ui/${f}.js`), 'src/ui/style.css',
-  ...['antenne', 'bilan', 'calibration', 'couverture', 'export', 'geo', 'import', 'infra', 'parametres', 'pci', 'placement', 'prach', 'propagation', 'relief', 'reseau', 'simulation'].map((f) => `src/moteur/${f}.js`),
-  ...['dakar', 'fond-dakar', 'relief-dakar', 'territoire-dakar'].map((f) => `donnees/${f}.js`),
+  ...['antenne', 'bilan', 'calibration', 'couverture', 'export', 'geo', 'import', 'infra', 'limites', 'parametres', 'pci', 'placement', 'population', 'prach', 'propagation', 'relief', 'reseau', 'senegal', 'simulation'].map((f) => `src/moteur/${f}.js`),
+  ...['dakar', 'fond-dakar', 'relief-dakar', 'senegal', 'territoire-dakar'].map((f) => `donnees/${f}.js`),
   ...['latin-400', 'latin-500', 'latin-600'].map((f) => `src/polices/barlow-${f}-normal.woff2`),
   ...['500', '600'].map((f) => `src/polices/barlow-semi-condensed-latin-${f}-normal.woff2`)];
 

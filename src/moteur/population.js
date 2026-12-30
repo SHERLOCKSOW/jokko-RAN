@@ -1,8 +1,6 @@
 // Population par maille à partir d'une grille mondiale (WorldPop, 3 secondes d'arc, environ 93 m).
 
-// Densité à partir de laquelle une maille compte comme habitée : seuil des zones urbaines
-// du « degré d'urbanisation » des Nations unies.
-export const DENSITE_HABITEE = 300;
+import { classerMilieu } from './geo.js';
 
 export function indexMailles(t) {
   const index = new Int32Array(t.colonnes * t.lignes).fill(-1);
@@ -56,5 +54,6 @@ export function ajusterZone(t, i, population) {
 function totaliser(t) {
   t.populationTotale = t.zones.reduce((s, z) => s + z.population, 0);
   const km2 = (t.pas / 1000) ** 2;
-  t.surfaceHabiteeKm2 = t.pop.reduce((s, v) => s + (v / km2 >= DENSITE_HABITEE ? km2 : 0), 0);
+  t.surfaceHabiteeKm2 = t.pop.reduce((s, v) => s + (v / km2 >= 1 ? km2 : 0), 0);
+  classerMilieu(t);
 }
