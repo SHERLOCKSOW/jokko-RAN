@@ -43,7 +43,7 @@ export const COUCHES = {
     classes: () => paliers([95, 90, 80, 50, -Infinity], QUALITE, ' %'),
   },
   montant: {
-    nom: 'Voie montante', titre: 'Marge du lien montant (dB)', valeur: (p) => p.margeMontant,
+    nom: 'Montante', titre: 'Marge du lien montant (dB)', valeur: (p) => p.margeMontant,
     classes: () => paliers([15, 10, 5, 0, -Infinity], QUALITE),
   },
   serveur: { nom: 'Cellules', titre: 'Cellule serveuse' },

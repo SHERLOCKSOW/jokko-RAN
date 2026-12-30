@@ -35,7 +35,7 @@ button, input, select { font: inherit; color: inherit; }
 .panneau p.note { font-size: 14px; }
 
 .champ { display: grid; grid-template-columns: 1fr 96px 58px; gap: 8px; align-items: center; padding: 4px 0; }
-.champ.large { grid-template-columns: 1fr 200px; }
+.champ.large { grid-template-columns: minmax(88px, 1fr) minmax(0, 200px); }
 .champ input, .champ select { width: 100%; padding: 6px 8px; border: 1px solid #8795a9; border-radius: 3px; background: #fff; font-variant-numeric: tabular-nums; }
 .champ input { text-align: right; }
 .champ input:invalid { border-color: var(--rouge); background: #fdf0ed; }
@@ -130,7 +130,7 @@ svg.graphe text { font: 400 12px Barlow, sans-serif; fill: var(--encre-2); }
 }
 @media (max-width: 1180px) and (min-width: 861px) {
   .atelier { grid-template-columns: 360px 1fr; }
-  .couches button { padding: 9px 10px; }
+  .couches button { padding: 9px 7px; font-size: 14px; }
 }
 @media (max-width: 860px) {
   html, body { height: auto; }

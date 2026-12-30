@@ -488,7 +488,7 @@ const ACTIONS = {
   ouvrirProjet: () => choisirFichier('.json', (contenu) => tenter('projet', () => { appliquerProjet(lireProjet(contenu)); reprendre(); })),
   nouveau: () => {
     installerZone(null);
-    Object.assign(etat, { radio: radioParDefaut(), trafic: traficParDefaut(), couche2: couche2ParDefaut(), energie: energieParDefaut(), cible: 95, kMin: 0, scenarios: [], messages: {}, calibration: null });
+    Object.assign(etat, { radio: radioParDefaut(), trafic: traficParDefaut(), couche2: couche2ParDefaut(), energie: energieParDefaut(), cible: 95, kMin: 0, surfaceAussi: true, completer: true, scenarios: [], messages: {}, calibration: null });
     placer();
   },
   importerZone: () => choisirFichier('.geojson,.json,.kml', (contenu, fichier) => etudier('zone', () => {
